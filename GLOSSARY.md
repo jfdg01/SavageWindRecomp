@@ -15,3 +15,17 @@ _Evita_: volcado, log de error
 **Respuesta de comando**:
 Un texto para quien lanzó un comando en la terminal. No es log, aunque salga por el mismo canal.
 _Evita_: salida, log de la CLI
+
+## La carga
+
+**Espera total**:
+El tiempo desde que el jugador pide una carga hasta que controla a Link.
+_Evita_: tiempo de carga
+
+**Pantalla de carga**:
+La parte de la espera total en la que el juego muestra su pantalla con el consejo.
+_Evita_: tiempo de carga
+
+**Medida de carga**:
+Un grupo de cargas repetidas en condiciones fijas, para comparar dos versiones del runtime.
+_Evita_: benchmark, prueba de carga
