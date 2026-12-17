@@ -369,6 +369,14 @@ static void load_watch(uint64_t t) {
     static int first = -1;
     static uint64_t since;
     static int dumps;
+    static bool was_up;
+    static uint64_t up_at;
+    bool up = framepace_loading_ui();
+    if (up != was_up) {
+        if (up) up_at = t, LOG("[load] screen up (event %s)\n", event_name());
+        else LOG("[load] screen down after %.3f s (event %s)\n", (t - up_at) / 1e9, event_name());
+        was_up = up;
+    }
     if (first < 0) first = env_int("SAVAGEWIND_LOAD_WATCH", 90);
     if (!first || !framepace_loading_ui()) { since = 0; dumps = 0; return; }
     if (!since) since = t;
