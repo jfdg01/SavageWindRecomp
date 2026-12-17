@@ -42,9 +42,7 @@ void kernel_host_work_begin(void) {
 }
 void kernel_host_work_end(void) { atomic_fetch_sub(&g_work_depth, 1); }
 uint64_t input_buttons_now(void) { return 0; }
-uint64_t rt_log_bytes;  // (rt.h's LOG: runtime/dispatch.c)
-void rt_log_capped(void) {}
-int rt_log_stamp(char *msg, bool ended) { (void)msg; (void)ended; return 0; }
+#include "../tools/test_log_stub.h"
 void rt_fatal(const char *fmt, ...) { (void)fmt; abort(); }
 
 #include "../runtime/mods.c"

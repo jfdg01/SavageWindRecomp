@@ -26,9 +26,7 @@ __attribute__((constructor)) static void no_second_bindings(void) {
     for (int i = 0; i < BIND_KEY_COUNT; i++) g_bind_pad2[i] = -1;
 }
 uint64_t g_watch_lo, g_watch_hi;
-uint64_t rt_log_bytes;  // (rt.h's LOG: runtime/dispatch.c)
-void rt_log_capped(void) {}
-int rt_log_stamp(char *msg, bool ended) { (void)msg; (void)ended; return 0; }
+#include "test_log_stub.h"
 static bool captured;
 static int sensor_events;
 static bool vibrating;

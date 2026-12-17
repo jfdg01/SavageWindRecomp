@@ -1,9 +1,7 @@
 // Optional feature helpers may be absent without hiding a missing required site.
 #include <assert.h>
 #include "../runtime/gamelib.c"
-uint64_t rt_log_bytes;  // (rt.h's LOG: runtime/dispatch.c)
-void rt_log_capped(void) {}
-int rt_log_stamp(char *msg, bool ended) { (void)msg; (void)ended; return 0; }
+#include "test_log_stub.h"
 
 int main(void) {
     GameLibSite required[] = {

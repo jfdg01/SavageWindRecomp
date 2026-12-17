@@ -5,9 +5,7 @@
 #include <string.h>
 #include "../runtime/texture_retry.c"
 
-uint64_t rt_log_bytes;  // (rt.h's LOG: runtime/dispatch.c)
-void rt_log_capped(void) {}
-int rt_log_stamp(char *msg, bool ended) { (void)msg; (void)ended; return 0; }
+#include "test_log_stub.h"
 
 static _Alignas(16) uint8_t handle[0x400], user[2][0x40], arg[0x40];
 static int room, loads, ended, told[2], locked;

@@ -17,7 +17,6 @@ static pthread_t sampled;
 static int sample_main;
 static atomic_int reap_snapshot, reaped, victim_ready, victim_exit;
 uint64_t plat_thread_id(void) { return (uint64_t)(uintptr_t)pthread_self(); }
-int rt_log_stamp(char *msg, bool ended) { (void)msg; (void)ended; return 0; }
 uint64_t plat_now_ns(void) {
     struct timespec t;
     clock_gettime(CLOCK_MONOTONIC, &t);
@@ -34,8 +33,7 @@ int kernel_running_threads(pthread_t *h, uint32_t *k, uint64_t *e, int max) {
     }
     return 1;
 }
-uint64_t rt_log_bytes;  // (rt.h's LOG: runtime/dispatch.c)
-void rt_log_capped(void) {}
+#include "test_log_stub.h"
 static void *sample_victim(void *arg) {
     (void)arg;
     prof_thread_name("short-lived guest");

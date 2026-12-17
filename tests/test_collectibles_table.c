@@ -23,9 +23,7 @@ uint8_t *fs_game_file(const char *path, size_t *out_n) {
     if (d) *out_n = (size_t)n;
     return d;
 }
-uint64_t rt_log_bytes;  // (rt.h's LOG: runtime/dispatch.c)
-void rt_log_capped(void) {}
-int rt_log_stamp(char *msg, bool ended) { (void)msg; (void)ended; return 0; }
+#include "../tools/test_log_stub.h"
 
 int main(int argc, char **argv) {
     if (argc < 2) { fprintf(stderr, "usage: test_collectibles_table <extracted RomFS>\n"); return 2; }

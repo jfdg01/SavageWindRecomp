@@ -28,7 +28,6 @@ int kernel_running_threads(pthread_t *host, uint32_t *handle, uint64_t *entry, i
 
 // what prof.c takes from the platform layer
 uint64_t plat_thread_id(void) { return (uint64_t)(uintptr_t)pthread_self(); }
-int rt_log_stamp(char *msg, bool ended) { (void)msg; (void)ended; return 0; }
 uint64_t plat_now_ns(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
@@ -40,8 +39,7 @@ void plat_sleep_until_ns(uint64_t t) {
         nanosleep(&ts, NULL);
     }
 }
-uint64_t rt_log_bytes;  // (rt.h's LOG: runtime/dispatch.c)
-void rt_log_capped(void) {}
+#include "test_log_stub.h"
 
 static int failures;
 #define CHECK(c, ...) do { if (!(c)) { failures++; printf("FAIL line %d: %s  ", __LINE__, #c); printf(__VA_ARGS__); printf("\n"); } } while (0)

@@ -10,6 +10,7 @@ on:
       - 'runtime/gamelib.c'
       - 'runtime/cpu.h'
       - 'tools/test_quick_inventory_sort*'
+      - 'tools/test_log_stub.h'
       - 'tools/test_gamelib_sites.c'
       - 'tools/game_sites.py'
       - 'tools/patches.py'

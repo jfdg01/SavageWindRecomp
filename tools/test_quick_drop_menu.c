@@ -5,9 +5,7 @@
 void quick_replace_durability(uint64_t screen, int count, int selected, bool bottom) {
     (void)screen; (void)count; (void)selected; (void)bottom;
 }
-uint64_t rt_log_bytes;  // (rt.h's LOG: runtime/dispatch.c)
-void rt_log_capped(void) {}
-int rt_log_stamp(char *msg, bool ended) { (void)msg; (void)ended; return 0; }
+#include "test_log_stub.h"
 
 GameSites g_site;
 static bool enabled = true, available = true, duplicate;

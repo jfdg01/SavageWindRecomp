@@ -26,9 +26,7 @@ bool framepace_title_ui(void) { return title; }
 bool framepace_loading_ui(void) { return false; }
 bool framepace_paused(void) { return false; }
 bool framepace_in_event(void) { return false; }
-uint64_t rt_log_bytes;  // (rt.h's LOG: runtime/dispatch.c)
-void rt_log_capped(void) {}
-int rt_log_stamp(char *msg, bool ended) { (void)msg; (void)ended; return 0; }
+#include "test_log_stub.h"
 
 static void put64(uint64_t a, uint64_t v) { *(uint64_t *)(uintptr_t)a = v; }
 static void put32(uint64_t a, uint32_t v) { *(uint32_t *)(uintptr_t)a = v; }

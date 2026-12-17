@@ -16,9 +16,7 @@ static uint64_t clock_ns=1000000000;
 static int ended;
 uint64_t plat_now_ns(void){return clock_ns;}
 void motion_virtual_end(void){ended++;}
-uint64_t rt_log_bytes;  // (rt.h's LOG: runtime/dispatch.c)
-void rt_log_capped(void) {}
-int rt_log_stamp(char *msg, bool ended) { (void)msg; (void)ended; return 0; }
+#include "test_log_stub.h"
 int main(void) {
     void *at=(void*)0x7001e10000ull;
 #ifdef _WIN32

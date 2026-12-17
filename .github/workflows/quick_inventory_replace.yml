@@ -12,6 +12,7 @@ on:
       - 'tools/patches.py'
       - 'tools/gen.py'
       - 'tools/test_quick_replace*'
+      - 'tools/test_log_stub.h'
       - 'Makefile'
       - '.github/workflows/quick_inventory_replace.yml'
   push:

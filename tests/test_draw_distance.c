@@ -6,9 +6,7 @@
 
 Settings g_settings;
 GameSites g_site;
-uint64_t rt_log_bytes;
-void rt_log_capped(void) {}
-int rt_log_stamp(char *msg, bool ended) { (void)msg; (void)ended; return 0; }
+#include "../tools/test_log_stub.h"
 void *hle_alloc(size_t n) { (void)n; return NULL; }
 void guest_call(Cpu *c, uint64_t a) { (void)c, (void)a; }
 uint64_t framepace_script_now(void) { return 0; }
