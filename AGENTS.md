@@ -153,3 +153,17 @@ and skip the build:
 
 • Opening a PR does not authorize merging it, closing PRs or issues, or
   publishing a release.
+
+## Agent skills
+
+### Issue tracker
+
+Las issues viven en GitHub Issues de jfdg01/SavageWindRecomp, con `gh`. Ver `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Las cinco etiquetas por defecto, con el mismo nombre que su rol. Ver `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Un solo contexto: `GLOSSARY.md` y `docs/adr/` en la raíz. Ver `docs/agents/domain.md`.
