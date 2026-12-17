@@ -58,3 +58,5 @@ docs/RAMAS.md
 
 # Discord Rich Presence names: the game's own text (make writes it from extracted/)
 runtime/game_place_table.inc
+# the logs a local make leaves in the root
+/build-*.log
