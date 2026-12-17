@@ -154,6 +154,10 @@ and skip the build:
 • Opening a PR does not authorize merging it, closing PRs or issues, or
   publishing a release.
 
+## El fork
+
+Este repo se trabaja como un repo propio, y esta sección gana a "Commits and PRs" y a `CONTRIBUTING.md`. Un cambio entra en `test` de `jfdg01/SavageWindRecomp` con la skill `flujo-git`, que lo llama `main`. El trabajo se diseña para este fork: una PR a upstream no se propone, no se escribe y no cuenta como razón. El dueño decide cuándo hay una.
+
 ## Agent skills
 
 ### Issue tracker
