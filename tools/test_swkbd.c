@@ -15,6 +15,7 @@ int menu_keyboard_run(const char *initial, int max_len, char *out, int cap) {
 }
 uint64_t rt_log_bytes;  // (rt.h's LOG: runtime/dispatch.c)
 void rt_log_capped(void) {}
+int rt_log_stamp(char *msg, bool ended) { (void)msg; (void)ended; return 0; }
 
 static size_t u16bytes(const char16_t *s) {
     size_t n = 0;

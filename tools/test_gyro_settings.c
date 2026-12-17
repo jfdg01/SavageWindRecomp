@@ -19,6 +19,7 @@ bool input_toggle_sprint_action(bool held) { return held; }
 bool rtr_supported(void) { return false; }  // (settings.c: the ray-traced graphics presets are offered with it)
 uint64_t rt_log_bytes;  // (rt.h's LOG: runtime/dispatch.c)
 void rt_log_capped(void) {}
+int rt_log_stamp(char *msg, bool ended) { (void)msg; (void)ended; return 0; }
 
 int main(int argc, char **argv) {
     assert(argc == 4 || argc == 5);

@@ -15,6 +15,7 @@ static PDH_STATUS WINAPI fake_array(PDH_HCOUNTER counter, DWORD format, DWORD *s
 
 uint64_t rt_log_bytes;
 void rt_log_capped(void) { assert(0); }
+int rt_log_stamp(char *msg, bool ended) { (void)msg; (void)ended; return 0; }
 // The Windows linker still needs the other perfmon entry points' dependencies; this check must never call them.
 GameSites g_site;
 volatile int g_rt_unwind, g_movie_playing;

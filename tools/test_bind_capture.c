@@ -18,6 +18,7 @@ bool framepace_dialogue_ui(void) { return false; }
 bool input_cam_live(void) { return false; }
 uint64_t rt_log_bytes;  // (rt.h's LOG: runtime/dispatch.c)
 void rt_log_capped(void) {}
+int rt_log_stamp(char *msg, bool ended) { (void)msg; (void)ended; return 0; }
 
 // Model the held state on the other side of the same event routing as the window loop. No window or controller.
 static bool held;

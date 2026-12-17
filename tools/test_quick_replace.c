@@ -4,9 +4,7 @@
 #include "../runtime/quick_replace.c"
 uint64_t rt_log_bytes;  // (rt.h's LOG: runtime/dispatch.c)
 void rt_log_capped(void) {}
-bool rt_log_time;
-int rt_log_stamp(char *out, size_t cap) { (void)out; (void)cap; return 0; }
-void rt_log_line_end(bool ended) { (void)ended; }
+int rt_log_stamp(char *msg, bool ended) { (void)msg; (void)ended; return 0; }
 
 
 static void tick_original(Cpu *), fill_original(Cpu *), popup_original(Cpu *), item_popup_original(Cpu *);

@@ -28,6 +28,7 @@ void ach_info(int, AchInfo *) { abort(); }
 bool input_pad_id_sensor_only(SDL_JoystickID) { return false; }  // (runtime/hle/input.c)
 uint64_t rt_log_bytes;  // (rt.h's LOG: runtime/dispatch.c)
 void rt_log_capped(void) {}
+int rt_log_stamp(char *msg, bool ended) { (void)msg; (void)ended; return 0; }
 bool settings_handheld(void) { return false; }
 bool settings_steam_deck(void) { return false; }
 int fps_choices(const int **list) { static const int l[] = FPS_CHOICES; *list = l; return (int)(sizeof l / sizeof *l); }

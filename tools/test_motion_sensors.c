@@ -6,6 +6,7 @@
 #include "../runtime/hle/motion.c"
 uint64_t rt_log_bytes;  // (rt.h's LOG: runtime/dispatch.c)
 void rt_log_capped(void) {}
+int rt_log_stamp(char *msg, bool ended) { (void)msg; (void)ended; return 0; }
 
 Settings g_settings = {.motion_sens = 1, .motion_sens_y = 1};
 static uint64_t clock_ns = 1000000000ull;

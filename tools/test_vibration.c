@@ -48,6 +48,7 @@ KEvent *kernel_create_event_pair(uint32_t *w, uint32_t *r) { (void)w; (void)r; a
 const char *language_text_code(void) { return "en-US"; }
 uint64_t rt_log_bytes;  // (rt.h's LOG: runtime/dispatch.c)
 void rt_log_capped(void) {}
+int rt_log_stamp(char *msg, bool ended) { (void)msg; (void)ended; return 0; }
 
 static IpcResp command(uint32_t cmd, const void *data, uint32_t size) {
     IpcReq req = {.cmd = cmd, .data = data, .data_size = size};

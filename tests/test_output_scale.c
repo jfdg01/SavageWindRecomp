@@ -31,6 +31,7 @@ static uint64_t presented;
 uint64_t renderer_present_count(void) { return presented; }
 uint64_t rt_log_bytes;  // (rt.h's LOG: runtime/dispatch.c)
 void rt_log_capped(void) {}
+int rt_log_stamp(char *msg, bool ended) { (void)msg; (void)ended; return 0; }
 uint64_t framepace_shown_frame(void) { return 0; }
 float winsize_refresh_rate(void) { return 60; }
 WinSize winsize_effective(bool fullscreen) { (void)fullscreen; return (WinSize){1920, 1080}; }

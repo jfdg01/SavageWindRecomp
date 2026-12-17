@@ -30,6 +30,7 @@ bool rt_resource(const char *name, const char *dev_rel, char *out, size_t cap) {
 GameSites g_site;  // (no game: bindings.c finds no HUD prompt)
 uint64_t rt_log_bytes;  // (rt.h's LOG: runtime/dispatch.c)
 void rt_log_capped(void) {}
+int rt_log_stamp(char *msg, bool ended) { (void)msg; (void)ended; return 0; }
 bool framepace_dialogue_ui(void) { return false; }
 bool input_cam_live(void) { return false; }
 bool input_pad_id_sensor_only(SDL_JoystickID id) { (void)id; return false; }  // (runtime/hle/input.c)

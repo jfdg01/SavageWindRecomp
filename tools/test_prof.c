@@ -28,6 +28,7 @@ int kernel_running_threads(pthread_t *host, uint32_t *handle, uint64_t *entry, i
 
 // what prof.c takes from the platform layer
 uint64_t plat_thread_id(void) { return (uint64_t)(uintptr_t)pthread_self(); }
+int rt_log_stamp(char *msg, bool ended) { (void)msg; (void)ended; return 0; }
 uint64_t plat_now_ns(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
