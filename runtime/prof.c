@@ -26,7 +26,6 @@
 #include <direct.h>
 #include <windows.h>
 #elif defined(__linux__)
-#include <sys/syscall.h>
 #include <unistd.h>
 #else
 #include <pthread.h>
@@ -96,18 +95,6 @@ uint32_t prof_register(ProfSite *s) {
     return id;
 }
 
-static uint64_t os_thread_id(void) {
-#ifdef _WIN32
-    return GetCurrentThreadId();
-#elif defined(__linux__)
-    return (uint64_t)syscall(SYS_gettid);
-#else
-    uint64_t t = 0;
-    pthread_threadid_np(NULL, &t);
-    return t;
-#endif
-}
-
 void prof_thread_name(const char *name) {
     prof_sampler_register_thread();
     snprintf(t_name, sizeof t_name, "%s", name ? name : "");
@@ -173,7 +160,7 @@ static ProfCursor *claim_cursor(uint32_t gen) {
         for (unsigned i = 0; i < MAX_THREADS; i++) {
             if (threads[i].owned || threads[i].c.gen == gen) continue;
             threads[i].owned = true;
-            threads[i].tid = os_thread_id();
+            threads[i].tid = plat_thread_id();
             snprintf(threads[i].name, sizeof threads[i].name, "%s", t_name[0] ? t_name : "thread");
             t_prof = &threads[i].c;
             t_prof->thread = i;

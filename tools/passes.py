@@ -6,6 +6,7 @@ log = open(sys.argv[1] if len(sys.argv) > 1 else 'build/run_shot.log').read().sp
 h = None
 rows = []
 for l in log:
+    l = re.sub(r'^\d+\.\d{6} t\d+ ', '', l, count=1)
     if l.startswith('[fshash]'):
         h = l.split()[-1]
     elif l.startswith('[draw]'):

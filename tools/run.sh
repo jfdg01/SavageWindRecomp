@@ -16,6 +16,6 @@ PID=$!
 for i in $(seq 1 $SECS); do sleep 1; kill -0 $PID 2>/dev/null || break; done
 kill -9 $PID 2>/dev/null && echo "(still running after ${SECS}s, killed)"
 wait $PID 2>/dev/null
-grep -v "^\[svc\]" build/run.log | grep -v "host backtrace" | grep -vE "^\s+[0-9]+ +(savagewind|libsystem)" | tail -${TAIL:-40}
+grep -vE "^([0-9]+\.[0-9]{6} t[0-9]+ )?\[svc\]" build/run.log | grep -v "host backtrace" | grep -vE "^\s+[0-9]+ +(savagewind|libsystem)" | tail -${TAIL:-40}
 ADDRS=$(grep -oE "f_[0-9a-f]{10}" build/run.log | head -${DEPTH:-14} | sed 's/f_//' | tr '\n' ' ')
 [ -n "$ADDRS" ] && (cd tools && ./venv/bin/python sym.py $ADDRS)

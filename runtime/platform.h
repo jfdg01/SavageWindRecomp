@@ -55,6 +55,7 @@ int plat_any_written(uint64_t addr, uint64_t size);
 
 // ---- time
 uint64_t plat_now_ns(void);                // monotonic
+uint64_t plat_thread_id(void);
 void plat_sleep_until_ns(uint64_t t);      // precise wait for plat_now_ns() >= t
 void plat_wait_until_ns(uint64_t t);       // wait for plat_now_ns() >= t without spinning (the OS timer's precision)
 void plat_thread_realtime(uint64_t period_ns);  // periodic timing thread (vsync): don't coalesce its timers

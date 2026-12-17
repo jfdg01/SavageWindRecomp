@@ -16,6 +16,7 @@
 static pthread_t sampled;
 static int sample_main;
 static atomic_int reap_snapshot, reaped, victim_ready, victim_exit;
+uint64_t plat_thread_id(void) { return (uint64_t)(uintptr_t)pthread_self(); }
 uint64_t plat_now_ns(void) {
     struct timespec t;
     clock_gettime(CLOCK_MONOTONIC, &t);

@@ -53,6 +53,7 @@ ROUTES = [
 
 CONTINUE = '150:A:2,170:A:2,190:A:2,210:A:2'  # (SAVAGEWIND_SCRIPT_CLOCK=1: 30ths of a second) title, Continue
 
+LOG_STAMP = re.compile(r'^\d+\.\d{6} t\d+ ')
 VK_LINE = re.compile(r'^\[vk\] t=([\d.]+) frame (\d+) ([\d.]+) fps max (\d+)ms \((.*)\)\s*$')
 
 
@@ -357,6 +358,7 @@ def vk_lines(log_path, start, end):
         text = f.read(end - start).decode('utf-8', 'replace')
     rows, hitches = [], 0
     for line in text.splitlines():
+        line = LOG_STAMP.sub('', line, count=1)
         hitches += line.startswith('[hitch]')
         m = VK_LINE.match(line)
         if not m:
@@ -376,6 +378,7 @@ def gpuprof(log_path, start, top):
         text = f.read().decode('utf-8', 'replace')
     total, rows = None, {}
     for line in text.splitlines():
+        line = LOG_STAMP.sub('', line, count=1)
         m = re.match(r'^\[gpuprof\] \d+ marks, ([\d.]+) ms', line)
         if m:
             if total is not None:

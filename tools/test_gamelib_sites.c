@@ -3,6 +3,9 @@
 #include "../runtime/gamelib.c"
 uint64_t rt_log_bytes;  // (rt.h's LOG: runtime/dispatch.c)
 void rt_log_capped(void) {}
+bool rt_log_time;
+int rt_log_stamp(char *out, size_t cap) { (void)out; (void)cap; return 0; }
+void rt_log_line_end(bool ended) { (void)ended; }
 
 int main(void) {
     GameLibSite required[] = {

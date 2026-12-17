@@ -581,6 +581,29 @@ void (*rt_setup_crash_note)(void);
 
 uint64_t rt_log_bytes;  // what rt_log has taken this run (rt.h RT_LOG_CAP)
 
+static bool rt_log_time;
+static uint64_t rt_log_t0;
+static __thread bool rt_log_midline;
+
+__attribute__((constructor)) static void rt_log_time_init(void) {
+    const char *e = getenv("SAVAGEWIND_LOG_TIME");
+    rt_log_t0 = plat_now_ns();
+    rt_log_time = e && strcmp(e, "0");
+}
+
+int rt_log_stamp(char *msg, bool ended) {
+    bool mid = rt_log_midline;
+    rt_log_midline = !ended;
+    if (!rt_log_time || mid) return 0;
+    char s[64];
+    uint64_t us = (plat_now_ns() - rt_log_t0) / 1000;
+    int n = snprintf(s, sizeof s, "%llu.%06llu t%llu ", (unsigned long long)(us / 1000000),
+                     (unsigned long long)(us % 1000000), (unsigned long long)plat_thread_id());
+    if (n < 0 || n >= (int)sizeof s) return 0;
+    memcpy(msg - n, s, (size_t)n);
+    return n;
+}
+
 void rt_log_capped(void) {
     fprintf(stderr, "[log] this log reached %llu MB: later lines are left out until the next start, crash reports "
                     "still come through\n", (unsigned long long)(RT_LOG_CAP >> 20));

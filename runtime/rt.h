@@ -24,19 +24,23 @@ extern "C" {
 #endif
 extern uint64_t rt_log_bytes;
 void rt_log_capped(void);
+int rt_log_stamp(char *msg, bool ended);
 static inline void rt_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 static inline void rt_log(const char *fmt, ...) {
-    char buf[8192];
+    char buf[8192], *msg = buf + 64;
     va_list ap;
     va_start(ap, fmt);
-    int n = vsnprintf(buf, sizeof buf, fmt, ap);
+    int n = vsnprintf(msg, sizeof buf - 64, fmt, ap);
     va_end(ap);
     if (n < 0) return;
-    if (n >= (int)sizeof buf) n = (int)sizeof buf - 1;  // (cut off, never longer than one line in practice)
+    if (n >= (int)sizeof buf - 64) n = (int)sizeof buf - 65;  // (cut off, never longer than one line in practice)
+    int p = rt_log_stamp(msg, n > 0 && msg[n - 1] == '\n');
+    msg -= p;
+    n += p;
     uint64_t before = __atomic_fetch_add(&rt_log_bytes, (uint64_t)n, __ATOMIC_RELAXED);
     if (before >= RT_LOG_CAP) return;
     if (before + (uint64_t)n >= RT_LOG_CAP) { rt_log_capped(); return; }
-    fwrite(buf, 1, (size_t)n, stderr);
+    fwrite(msg, 1, (size_t)n, stderr);
 }
 #define LOG(...) rt_log(__VA_ARGS__)
 #define FATAL(...) rt_fatal("FATAL: " __VA_ARGS__)
