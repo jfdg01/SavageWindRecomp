@@ -1,0 +1,394 @@
+#!/usr/bin/env python3
+import argparse
+import csv
+import ctypes
+import datetime
+import hashlib
+import math
+import mmap
+import os
+import random
+import re
+import shutil
+import statistics
+import subprocess
+import sys
+import time
+import urllib.request
+import zipfile
+
+try:
+    from . import perf_routes, swctl
+except ImportError:
+    import perf_routes
+    import swctl
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+INI = os.path.join(ROOT, 'tools', 'load_measure.ini')
+GAME_FILES = os.path.join(ROOT, 'extracted')
+SAVE = os.path.join(ROOT, 'build', 'load-save', 'save_0')
+SAVE_URL = 'https://github.com/Torphedo/BOTW-CompletedSaveFile/releases/download/1.0/Switch-100.zip'
+SAVE_ZIP_SHA256 = 'ea56c064c2674cc926e2273eca2f4ba3c1df143f4dba6af993444168ff25b020'
+SAVE_SLOT = '3'
+
+CIRCUIT = ('Kakariko', 'Rito', 'Gerudo', 'Zora')
+SHRINES = {'Kakariko': "Ta'loh Naeg", 'Rito': 'Akh Va\'quot', 'Gerudo': 'Daqo Chisay', 'Zora': "Ne'ez Yohma"}
+LOADS = [('Continuar', 0)] + [(place, lap) for lap in (1, 2) for place in CIRCUIT]
+GROUPS = (('Continuar', lambda r: r['lap'] == 0), ('Primera vuelta', lambda r: r['lap'] == 1),
+          ('Segunda vuelta', lambda r: r['lap'] == 2))
+MODES = {'warm': 'caliente', 'cold': 'frío'}
+
+BUSY_CPU_SHARE = 0.10
+COLD_LEFT_SHARE = 0.01
+DISK_CHANGE_SHARE = 0.01
+BOOT_SECONDS = 180
+LOAD_SECONDS = 120
+RESAMPLES = 10000
+
+LOAD_LINE = re.compile(r'\[load\] (cost|after) (.*)')
+VERSION_LINE = re.compile(r'^\[savagewind\] (.*)$', re.M)
+GPU_LINE = re.compile(r'\[vk\] (?:GPU|device|Vulkan device)[^\n]*')
+
+
+class Discard(Exception):
+    pass
+
+
+def parse_loads(text):
+    loads = []
+    for kind, pairs in LOAD_LINE.findall(text):
+        values = {k: float(v) for k, v in (p.split('=', 1) for p in pairs.split())}
+        if kind == 'cost':
+            loads.append(values)
+        elif loads:
+            loads[-1].update(('post_' + k, v) for k, v in values.items())
+    return loads
+
+
+def boot_rows(text):
+    loads = parse_loads(text)
+    if len(loads) != len(LOADS):
+        raise Discard('una carga falla: el log tiene {} cargas de {}'.format(len(loads), len(LOADS)))
+    for load, (place, lap) in zip(loads, LOADS):
+        if 'post_seconds' not in load:
+            raise Discard('una carga falla: falta la línea de los 5 s después de {}'.format(place))
+        load.update(place=place, lap=lap)
+    return loads
+
+
+def check_machine(games, other_cpu):
+    if games:
+        raise Discard('hay otro juego abierto: {}'.format(', '.join(games)))
+    if other_cpu > BUSY_CPU_SHARE:
+        raise Discard('la CPU está ocupada con otra cosa: {:.0%} de todos los núcleos'.format(other_cpu))
+
+
+def t_over_normal(df):
+    z = statistics.NormalDist().inv_cdf(0.975)
+    return 1 + (z * z + 1) / (4 * df) + (5 * z ** 4 + 16 * z * z + 3) / (96 * df * df)
+
+
+def difference(a, b):
+    middle = statistics.fmean(b) - statistics.fmean(a)
+    rng = random.Random(1)
+    means = sorted(statistics.fmean(rng.choices(b, k=len(b))) - statistics.fmean(rng.choices(a, k=len(a)))
+                   for _ in range(RESAMPLES))
+    n = min(len(a), len(b))
+    widen = math.sqrt(n / (n - 1)) * t_over_normal(len(a) + len(b) - 2)
+    low, high = means[int(RESAMPLES * 0.025)], means[int(RESAMPLES * 0.975) - 1]
+    return middle, middle + (low - middle) * widen, middle + (high - middle) * widen
+
+
+def verdict(low, high):
+    return 'mejor' if high < 0 else 'peor' if low > 0 else 'no se distingue'
+
+
+def per_boot(rows, version, mode, key, keep):
+    boots = {}
+    for r in rows:
+        if r['version'] == version and r['mode'] == mode and keep(r):
+            boots.setdefault(r['boot'], []).append(r[key])
+    return [statistics.fmean(v) for v in boots.values()]
+
+
+def compare(rows, names, mode):
+    saves = {r['save_sha256'] for r in rows}
+    if len(saves) > 1:
+        raise ValueError('Los resultados vienen de partidas distintas: {}'.format(', '.join(sorted(saves))))
+
+    def change(key, keep):
+        a, b = (per_boot(rows, n, mode, key, keep) for n in names)
+        return None if min(len(a), len(b)) < 2 else (statistics.fmean(a), statistics.fmean(b)) + difference(a, b)
+
+    total = change('total_ms', lambda r: r['lap'] != 1)
+    if not total:
+        return {'verdict': 'sin veredicto: faltan arranques', 'rows': [], 'warnings': []}
+    table = [(name,) + change('total_ms', keep) for name, keep in GROUPS]
+    table.append(('Continuar y segunda vuelta',) + total)
+    warnings = []
+    a, b, middle, low, high = change('disk_mb', lambda r: True)
+    if (low > 0 or high < 0) and abs(middle) > DISK_CHANGE_SHARE * a:
+        warnings.append('Cambian los MB leídos por carga: {:.1f} → {:.1f}.'.format(a, b))
+    for key, what in (('post_slowest_frame_ms', 'el frame más lento, en ms'),
+                      ('post_frames_over_33ms', 'los frames de más de 33 ms'),
+                      ('post_pipeline_wait_ms', 'la espera por pipelines, en ms')):
+        a, b, middle, low, high = change(key, lambda r: True)
+        if low > 0:
+            warnings.append('Empeoran los 5 s de después: {}, {:.1f} → {:.1f}.'.format(what, a, b))
+    return {'verdict': verdict(total[3], total[4]), 'rows': table, 'warnings': warnings}
+
+
+def summary(rows, names, facts, discards):
+    out = ['# Medida de carga: {} y {}'.format(*names), '']
+    out += ['- {}: {}'.format(k, v) for k, v in facts]
+    for mode in MODES:
+        if not any(r['mode'] == mode for r in rows):
+            continue
+        result = compare(rows, names, mode)
+        out += ['', '## En {}: {}'.format(MODES[mode], result['verdict']), '']
+        if result['rows']:
+            out += ['| Espera total | {} (ms) | {} (ms) | Diferencia (ms) | Intervalo del 95 % |'.format(*names),
+                    '|---|---|---|---|---|']
+            out += ['| {} | {:.0f} | {:.0f} | {:+.0f} | {:+.0f} a {:+.0f} |'.format(*r) for r in result['rows']]
+        if result['warnings']:
+            out += [''] + ['- **Aviso:** ' + w for w in result['warnings']]
+    if discards:
+        out += ['', '## Arranques descartados', ''] + ['- ' + d for d in discards]
+    return '\n'.join(out) + '\n'
+
+
+def sha256(path):
+    h = hashlib.sha256()
+    with open(path, 'rb') as f:
+        for block in iter(lambda: f.read(1 << 20), b''):
+            h.update(block)
+    return h.hexdigest()
+
+
+def prepare_save():
+    data = os.path.join(SAVE, SAVE_SLOT, 'game_data.sav')
+    if not os.path.isfile(data):
+        work = os.path.join(ROOT, 'build', 'load-save-download')
+        shutil.rmtree(work, ignore_errors=True)
+        os.makedirs(os.path.join(work, 'zip'))
+        archive = os.path.join(work, 'Switch-100.zip')
+        print('Descargo la partida:', SAVE_URL, flush=True)
+        with urllib.request.urlopen(SAVE_URL, timeout=60) as r, open(archive, 'wb') as f:
+            shutil.copyfileobj(r, f)
+        if sha256(archive) != SAVE_ZIP_SHA256:
+            raise SystemExit('El SHA-256 de Switch-100.zip no es el esperado: no uso el archivo.')
+        with zipfile.ZipFile(archive) as z:
+            z.extractall(os.path.join(work, 'zip'))
+        subprocess.run([sys.executable, os.path.join(ROOT, 'tools', 'botw_save_convert.py'), '--src',
+                        os.path.join(work, 'zip'), '--dst', SAVE, '--slots', SAVE_SLOT], check=True)
+        shutil.rmtree(work)
+    return sha256(data)
+
+
+def copy_save(run_dir):
+    profile = os.path.join(run_dir, 'save', 'save_0')
+    shutil.copytree(os.path.join(SAVE, SAVE_SLOT), os.path.join(profile, '0'))
+    for name in os.listdir(SAVE):
+        path = os.path.join(SAVE, name)
+        if os.path.isfile(path):
+            shutil.copy(path, profile)
+        elif not name.isdigit():
+            shutil.copytree(path, os.path.join(profile, name))
+    return os.path.dirname(profile)
+
+
+def drop_game_files():
+    libc = ctypes.CDLL(None, use_errno=True)
+    libc.mmap.restype = ctypes.c_void_p
+    libc.mmap.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_long]
+    libc.munmap.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
+    libc.mincore.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_char_p]
+    total = left = 0
+    for folder, _, names in os.walk(GAME_FILES):
+        for name in names:
+            fd = os.open(os.path.join(folder, name), os.O_RDONLY)
+            try:
+                size = os.fstat(fd).st_size
+                if not size:
+                    continue
+                os.posix_fadvise(fd, 0, 0, os.POSIX_FADV_DONTNEED)
+                at = libc.mmap(None, size, mmap.PROT_READ, mmap.MAP_SHARED, fd, 0)
+                if at == ctypes.c_void_p(-1).value:
+                    raise OSError(ctypes.get_errno(), 'mmap', name)
+                pages = (size + mmap.PAGESIZE - 1) // mmap.PAGESIZE
+                resident = ctypes.create_string_buffer(pages)
+                if libc.mincore(at, size, resident):
+                    raise OSError(ctypes.get_errno(), 'mincore', name)
+                libc.munmap(at, size)
+                total += pages
+                left += sum(b & 1 for b in resident.raw) if any(resident.raw) else 0
+            finally:
+                os.close(fd)
+    if left > COLD_LEFT_SHARE * total:
+        raise Discard('los archivos del juego siguen en memoria: {:.0f} MB'.format(left * mmap.PAGESIZE / 1048576))
+
+
+def cpu_seconds(pid=None):
+    tick = os.sysconf('SC_CLK_TCK')
+    if pid:
+        with open('/proc/{}/stat'.format(pid)) as f:
+            return sum(map(int, f.read().rsplit(')', 1)[1].split()[11:13])) / tick
+    with open('/proc/stat') as f:
+        v = list(map(int, f.readline().split()[1:9]))
+    return (sum(v) - v[3] - v[4]) / tick
+
+
+def other_cpu_share(busy, own, seconds):
+    return max(0.0, busy - own) / (seconds * os.cpu_count())
+
+
+def executable(path):
+    for exe in (path, os.path.join(path, 'savagewind'), os.path.join(path, 'build', 'savagewind')):
+        if os.path.isfile(exe):
+            return os.path.abspath(exe)
+    raise SystemExit('No hay un savagewind en {}'.format(path))
+
+
+def write_ini(run_dir, changes):
+    changes = dict(changes)
+    path = os.path.join(run_dir, 'settings.ini')
+    with open(INI, encoding='utf-8') as f, open(path, 'w', encoding='utf-8') as out:
+        for line in f:
+            key = line.split('=', 1)[0].strip()
+            out.write('{} = {}\n'.format(key, changes.pop(key)) if key in changes else line)
+        out.writelines('{} = {}\n'.format(k, v) for k, v in changes.items())
+    return path
+
+
+def read_log(run_dir):
+    with open(os.path.join(run_dir, 'log.txt'), encoding='utf-8', errors='replace') as f:
+        return f.read()
+
+
+def wait_load(proc, run_dir, count, seconds, what):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if sum('post_seconds' in load for load in parse_loads(read_log(run_dir))) >= count:
+            return
+        if proc.poll() is not None:
+            raise Discard('una carga falla: el juego se cierra en {} (código {})'.format(what, proc.returncode))
+        time.sleep(0.5)
+    raise Discard('una carga falla: {} no acaba en {} s'.format(what, seconds))
+
+
+def boot(args, exe, mode, run_dir):
+    shutil.rmtree(run_dir, ignore_errors=True)
+    os.makedirs(run_dir)
+    check_machine(perf_routes.others(ROOT), 0)
+    env = {k: v for k, v in os.environ.items() if not k.startswith('SAVAGEWIND_')}
+    env.update(SAVAGEWIND_NO_LAUNCHER='1', SAVAGEWIND_SAVE_DIR=copy_save(run_dir), SAVAGEWIND_LOG_TIME='1',
+               SAVAGEWIND_SETTINGS=write_ini(run_dir, args.set), SAVAGEWIND_CONTROL=str(args.port),
+               SAVAGEWIND_SCRIPT_CLOCK='1', SAVAGEWIND_INPUT=perf_routes.CONTINUE)
+    if mode == 'cold':
+        drop_game_files()
+    t0, busy0, own0 = time.monotonic(), cpu_seconds(), cpu_seconds(os.getpid())
+    log = open(os.path.join(run_dir, 'log.txt'), 'wb')
+    proc = subprocess.Popen([exe, 'extracted'], cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT,
+                            start_new_session=True)
+    perf_routes.MY_SESSIONS.add(proc.pid)
+    game = None
+    try:
+        game = perf_routes.Game(args.port)
+        wait_load(proc, run_dir, 1, BOOT_SECONDS, 'Continuar')
+        for i, (place, _) in enumerate(LOADS[1:], 2):
+            if mode == 'cold':
+                drop_game_files()
+            game.cmd('travel', SHRINES[place])
+            wait_load(proc, run_dir, i, LOAD_SECONDS, place)
+        own = cpu_seconds(proc.pid) + cpu_seconds(os.getpid()) - own0
+        share = other_cpu_share(cpu_seconds() - busy0, own, time.monotonic() - t0)
+        check_machine(perf_routes.others(ROOT), share)
+    except (OSError, ValueError, RuntimeError) as e:
+        raise Discard('una carga falla: {}'.format(e))
+    finally:
+        perf_routes.stop_game(game, proc, log)
+        shutil.rmtree(os.path.join(run_dir, 'save'), ignore_errors=True)
+    return boot_rows(read_log(run_dir))
+
+
+def boot_twice(args, exe, mode, run_dir, discards):
+    for attempt in ('', '-repetido'):
+        try:
+            return boot(args, exe, mode, run_dir + attempt)
+        except Discard as e:
+            discards.append('{}{}: {}'.format(os.path.basename(run_dir), attempt, e))
+            print('Descartado', discards[-1], flush=True)
+    return None
+
+
+def boot_plan(names, modes, boots):
+    for mode in modes:
+        for i in range(1, boots + 1):
+            for name in names if i % 2 else names[::-1]:
+                yield mode, i, name
+
+
+def driver():
+    try:
+        return subprocess.run(['nvidia-smi', '--query-gpu=name,driver_version', '--format=csv,noheader'],
+                              capture_output=True, text=True, check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return None
+
+
+def run(args):
+    versions = {'A': executable(args.a), 'B': executable(args.b)}
+    names = list(versions)
+    save = prepare_save()
+    out = args.out or os.path.join(ROOT, 'build', 'loads', datetime.datetime.now().strftime('%Y%m%d-%H%M%S'))
+    os.makedirs(out)
+    discards, rows = [], []
+    for name, exe in versions.items():
+        print('Lleno la caché de shaders con', name, flush=True)
+        if not boot_twice(args, exe, 'warm', os.path.join(out, 'cache-' + name), discards):
+            raise SystemExit('La versión {} no acaba el recorrido.'.format(name))
+    for mode, i, name in boot_plan(names, MODES if args.mode == 'both' else [args.mode], args.boots):
+        run_dir = os.path.join(out, '{}-{}-{}'.format(mode, name, i))
+        loads = boot_twice(args, versions[name], mode, run_dir, discards) or []
+        rows += [dict(version=name, mode=mode, boot=i, save_sha256=save, **load) for load in loads]
+        print(mode, name, i, *('{:.0f}'.format(load['total_ms']) for load in loads), flush=True)
+        if rows:
+            with open(os.path.join(out, 'loads.csv'), 'w', newline='', encoding='utf-8') as f:
+                w = csv.DictWriter(f, list(rows[0]))
+                w.writeheader()
+                w.writerows(rows)
+    facts = []
+    for name, exe in versions.items():
+        text = read_log(os.path.join(out, 'cache-' + name))
+        facts.append((name, '{} (`savagewind` {})'.format(VERSION_LINE.search(text).group(1), sha256(exe)[:12])))
+    facts += [('GPU y driver', driver() or GPU_LINE.search(text).group(0)),
+              ('Ajustes', '`tools/load_measure.ini`' + ''.join(', `{} = {}`'.format(k, v) for k, v in args.set)),
+              ('Partida', '`{}`'.format(save)),
+              ('Arranques', '{} por versión'.format(args.boots))]
+    text = summary(rows, names, facts, discards)
+    with open(os.path.join(out, 'summary.md'), 'w', encoding='utf-8') as f:
+        f.write(text)
+    print('\n' + text + '\n' + out)
+
+
+def setting(text):
+    key, value = text.split('=', 1)
+    return key.strip(), value.strip()
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description='Mide la espera total de dos versiones del runtime, y dice si B mejora a A.')
+    ap.add_argument('a', help='la versión de referencia: un savagewind, su carpeta o su árbol')
+    ap.add_argument('b', help='la versión que se juzga')
+    ap.add_argument('--mode', choices=('both', 'warm', 'cold'), default='both',
+                    help='con los archivos del juego en memoria (warm), fuera de ella (cold) o los dos')
+    ap.add_argument('--boots', type=int, default=5, help='arranques por versión y modo')
+    ap.add_argument('--set', type=setting, action='append', default=[], metavar='AJUSTE=VALOR',
+                    help='cambia un ajuste del ini de medida en las dos versiones')
+    ap.add_argument('--port', type=swctl.port_number, default=7790)
+    ap.add_argument('--out', help='la carpeta del experimento (build/loads/<fecha>)')
+    run(ap.parse_args(argv))
+
+
+if __name__ == '__main__':
+    main()
