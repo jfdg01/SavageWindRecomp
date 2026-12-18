@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+import argparse
+import datetime
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+
+try:
+    from . import load_measure as lm, perf_routes, swctl
+except ImportError:
+    import load_measure as lm
+    import perf_routes
+    import swctl
+
+WROTE_LINE = re.compile(r'\[prof\] wrote (\S+):')
+WRITE_SECONDS = 120
+
+
+def warmup_place(place):
+    return lm.CIRCUIT[lm.CIRCUIT.index(place) - 1]
+
+
+def written_capture(log_text):
+    m = WROTE_LINE.search(log_text)
+    return m and os.path.join(lm.ROOT, m.group(1))
+
+
+def capture(args, exe, out):
+    lm.check_machine(perf_routes.others(lm.ROOT), 0)
+    env = lm.game_env(out, args.set, args.port)
+    env['SAVAGEWIND_PROF_MB'] = str(args.prof_mb)
+    proc, log = lm.start(exe, out, env)
+    game = None
+    try:
+        game = perf_routes.Game(args.port)
+        lm.wait_load(proc, out, 1, lm.BOOT_SECONDS, 'Continuar')
+        warmup = warmup_place(args.place)
+        game.cmd('travel', lm.SHRINES[warmup])
+        lm.wait_load(proc, out, 2, lm.LOAD_SECONDS, warmup)
+        game.cmd('prof', 'start')
+        game.cmd('travel', lm.SHRINES[args.place])
+        lm.wait_load(proc, out, 3, lm.LOAD_SECONDS, args.place)
+        game.cmd('prof', 'stop')
+        end = time.monotonic() + WRITE_SECONDS
+        while not written_capture(lm.read_log(out)):
+            if time.monotonic() > end:
+                raise lm.Discard('el juego no escribe la captura en {} s'.format(WRITE_SECONDS))
+            time.sleep(1)
+    except (OSError, ValueError, RuntimeError) as e:
+        raise lm.Discard('la traza falla: {}'.format(e))
+    finally:
+        perf_routes.stop_game(game, proc, log)
+        shutil.rmtree(os.path.join(out, 'save'), ignore_errors=True)
+    path = os.path.join(out, 'carga.swprof')
+    shutil.move(written_capture(lm.read_log(out)), path)
+    return path
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description='Graba la traza por hilos de un viaje, con la partida y los ajustes de load_measure.py.')
+    ap.add_argument('exe', help='un savagewind, su carpeta o su árbol')
+    ap.add_argument('--place', choices=lm.CIRCUIT, default='Rito', help='el destino del viaje que se graba')
+    ap.add_argument('--set', type=lm.setting, action='append', default=[], metavar='AJUSTE=VALOR',
+                    help='cambia un ajuste del ini de medida')
+    ap.add_argument('--prof-mb', type=int, default=2048, help='la memoria de la captura')
+    ap.add_argument('--port', type=swctl.port_number, default=7790)
+    ap.add_argument('--out', help='la carpeta de la traza (build/traces/<fecha>)')
+    args = ap.parse_args(argv)
+    exe = lm.executable(args.exe)
+    lm.prepare_save()
+    out = args.out or os.path.join(lm.ROOT, 'build', 'traces', datetime.datetime.now().strftime('%Y%m%d-%H%M%S'))
+    os.makedirs(out)
+    with open(os.path.join(out, 'measure.pid'), 'w') as f:
+        f.write('{}\n'.format(os.getpid()))
+    try:
+        path = capture(args, exe, out)
+    except lm.Discard as e:
+        raise SystemExit(str(e))
+    with open(os.path.join(out, 'informe.txt'), 'w', encoding='utf-8') as f:
+        subprocess.run([sys.executable, os.path.join(lm.ROOT, 'tools', 'swprof.py'), path, '--exe', exe], stdout=f, check=True)
+    print(out)
+
+
+if __name__ == '__main__':
+    main()

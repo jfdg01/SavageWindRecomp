@@ -277,21 +277,31 @@ def wait_load(proc, run_dir, count, seconds, what):
     raise Discard('una carga falla: {} no acaba en {} s'.format(what, seconds))
 
 
-def boot(args, exe, mode, run_dir):
-    shutil.rmtree(run_dir, ignore_errors=True)
-    os.makedirs(run_dir)
-    check_machine(perf_routes.others(ROOT), 0)
+def game_env(run_dir, changes, port):
     env = {k: v for k, v in os.environ.items() if not k.startswith('SAVAGEWIND_')}
     env.update(SAVAGEWIND_NO_LAUNCHER='1', SAVAGEWIND_SAVE_DIR=copy_save(run_dir), SAVAGEWIND_LOG_TIME='1',
-               SAVAGEWIND_SETTINGS=write_ini(run_dir, args.set), SAVAGEWIND_CONTROL=str(args.port), SAVAGEWIND_CACHE_DIR=CACHE,
+               SAVAGEWIND_SETTINGS=write_ini(run_dir, changes), SAVAGEWIND_CONTROL=str(port), SAVAGEWIND_CACHE_DIR=CACHE,
                SAVAGEWIND_MEASURE=run_dir, SAVAGEWIND_SCRIPT_CLOCK='1', SAVAGEWIND_INPUT=perf_routes.CONTINUE)
-    if mode == 'cold':
-        drop_game_files()
-    t0, busy0, own0 = time.monotonic(), cpu_seconds(), cpu_seconds(os.getpid())
+    return env
+
+
+def start(exe, run_dir, env):
     log = open(os.path.join(run_dir, 'log.txt'), 'wb')
     proc = subprocess.Popen([exe, 'extracted', '--no-launch-flags'], cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT,
                             start_new_session=True)
     perf_routes.MY_SESSIONS.add(proc.pid)
+    return proc, log
+
+
+def boot(args, exe, mode, run_dir):
+    shutil.rmtree(run_dir, ignore_errors=True)
+    os.makedirs(run_dir)
+    check_machine(perf_routes.others(ROOT), 0)
+    env = game_env(run_dir, args.set, args.port)
+    if mode == 'cold':
+        drop_game_files()
+    t0, busy0, own0 = time.monotonic(), cpu_seconds(), cpu_seconds(os.getpid())
+    proc, log = start(exe, run_dir, env)
     game = None
     try:
         game = perf_routes.Game(args.port)
