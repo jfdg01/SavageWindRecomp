@@ -273,7 +273,7 @@ def launch(args, run_dir, size, affinity, extra_env):
         env.setdefault('SAVAGEWIND_VK_HEAP_COPY_BUDGET_MB', str(args.vram_mb))  # (the heap copy plans for that card too)
     # CREATE_SUSPENDED: the mask and the memory cap are in place before any thread runs
     flags = 0x4 if (os.name == 'nt' and (affinity or args.ram_mb)) else 0
-    argv = [exe] if args.data_root else [exe, 'extracted']  # (a data root of its own: its extracted/, as a player's)
+    argv = [exe] if args.data_root else [exe, 'extracted', '--no-launch-flags']  # (a data root of its own: its extracted/, as a player's)
     proc = subprocess.Popen(argv, cwd=args.tree, env=env, stdout=log, stderr=subprocess.STDOUT,
                             creationflags=flags, start_new_session=os.name != 'nt')  # (Linux: its own group, killed whole)
     MY_PROCESSES.add(proc.pid)
