@@ -1,14 +1,15 @@
 #pragma once
-#include <stdbool.h>
-#include <stdint.h>
+#include <stdarg.h>
+#include <stdio.h>
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-uint64_t rt_log_bytes;
-void rt_log_capped(void) {}
-int rt_log_stamp(char *msg, bool ended) { (void)msg; (void)ended; return 0; }
+static void test_log_write(const char *fmt, va_list ap) { vfprintf(stderr, fmt, ap); }
+void rt_log(const char *fmt, ...) { va_list ap; va_start(ap, fmt); test_log_write(fmt, ap); va_end(ap); }
+void rt_log_crash(const char *fmt, ...) { va_list ap; va_start(ap, fmt); test_log_write(fmt, ap); va_end(ap); }
+void rt_log_reply(const char *fmt, ...) { va_list ap; va_start(ap, fmt); test_log_write(fmt, ap); va_end(ap); }
 
 #ifdef __cplusplus
 }

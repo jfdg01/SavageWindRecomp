@@ -1,48 +1,19 @@
 // Runtime-internal declarations.
 #pragma once
 #include <pthread.h>
+#include <stdarg.h>
 #include <stdbool.h>
+#include <stdint.h>
 #include <stdio.h>
 
 #include "cpu.h"
+#include "log.h"
 #include "platform.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-// One line = one write. stderr is unbuffered (so nothing is lost in a crash), and fprintf on an unbuffered stream
-// writes every piece of the format on its own; on Windows that cost ~2 ms per piece, so the fps line stalled the
-// render thread for ~55 ms every interval. Format into a buffer first and write it once.
-#include <stdarg.h>
-#include <stdint.h>
-// The log stops taking these lines at RT_LOG_CAP bytes (#1533: a line repeated every frame filled a disk with a 112 GB
-// savagewind.log). What was written before stays, so the line that repeats is still there to read; crash reports are
-// written straight to stderr, not through here, and still reach the file. rt_log_bytes: runtime/dispatch.c.
-#ifndef RT_LOG_CAP
-#define RT_LOG_CAP (256ull << 20)
-#endif
-extern uint64_t rt_log_bytes;
-void rt_log_capped(void);
-int rt_log_stamp(char *msg, bool ended);
-static inline void rt_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
-static inline void rt_log(const char *fmt, ...) {
-    char buf[8192], *msg = buf + 64;
-    va_list ap;
-    va_start(ap, fmt);
-    int n = vsnprintf(msg, sizeof buf - 64, fmt, ap);
-    va_end(ap);
-    if (n < 0) return;
-    if (n >= (int)sizeof buf - 64) n = (int)sizeof buf - 65;  // (cut off, never longer than one line in practice)
-    int p = rt_log_stamp(msg, n > 0 && msg[n - 1] == '\n');
-    msg -= p;
-    n += p;
-    uint64_t before = __atomic_fetch_add(&rt_log_bytes, (uint64_t)n, __ATOMIC_RELAXED);
-    if (before >= RT_LOG_CAP) return;
-    if (before + (uint64_t)n >= RT_LOG_CAP) { rt_log_capped(); return; }
-    fwrite(msg, 1, (size_t)n, stderr);
-}
-#define LOG(...) rt_log(__VA_ARGS__)
 #define FATAL(...) rt_fatal("FATAL: " __VA_ARGS__)
 
 // ---- address space layout (guest addresses == host addresses)

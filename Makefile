@@ -581,6 +581,16 @@ build/test_romfs: tools/test_romfs.c runtime/romfs_build.c runtime/romfs_image.c
 LOG_STUB_TESTS := $(basename $(notdir $(shell grep -l test_log_stub.h tools/test_*.c tools/test_*.cpp tests/test_*.c)))
 $(addprefix $(B)/,$(LOG_STUB_TESTS)): tools/test_log_stub.h
 
+$(B)/test_log: tools/test_log.c runtime/log.c runtime/log.h
+	@mkdir -p $(B)
+	$(CC) -O1 -g -Wall $(OSFLAGS) -Iruntime -o $@ tools/test_log.c runtime/log.c
+
+test-log: $(B)/test_log
+	env -u SAVAGEWIND_LOG_TIME $(B)/test_log
+	env SAVAGEWIND_LOG_TIME=1 $(B)/test_log
+
+.PHONY: test-log
+
 $(B)/test_bind_capture: tools/test_bind_capture.c runtime/hle/bindings.c runtime/input_bind.h
 	@mkdir -p $(B)
 	$(CC) -O1 -DSDL_STATIC_LIB $(OSFLAGS) $(DEPINC) -Iruntime -o $@ tools/test_bind_capture.c runtime/hle/bindings.c -lSDL3
