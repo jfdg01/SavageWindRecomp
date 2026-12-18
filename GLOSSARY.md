@@ -33,3 +33,7 @@ _Evita_: teletransporte instantáneo, carga instantánea
 **Medida de carga**:
 Un grupo de cargas repetidas en condiciones fijas, para comparar dos versiones del runtime.
 _Evita_: benchmark, prueba de carga
+
+**Prueba de viaje**:
+Las comprobaciones que confirman que un viaje deja el juego sano: Link vivo y bajo control en el destino, sin eventos colgados, con la partida intacta y la imagen del mundo.
+_Evita_: test de integridad, test de consistencia
