@@ -40,6 +40,8 @@ def capture(args, exe, out):
         warmup = warmup_place(args.place)
         game.cmd('travel', lm.SHRINES[warmup])
         lm.wait_load(proc, out, 2, lm.LOAD_SECONDS, warmup)
+        if args.mode == 'cold':
+            lm.drop_game_files()
         game.cmd('prof', 'start')
         game.cmd('travel', lm.SHRINES[args.place])
         lm.wait_load(proc, out, 3, lm.LOAD_SECONDS, args.place)
@@ -65,20 +67,30 @@ def main(argv=None):
     ap.add_argument('--place', choices=lm.CIRCUIT, default='Rito', help='el destino del viaje que se graba')
     ap.add_argument('--set', type=lm.setting, action='append', default=[], metavar='AJUSTE=VALOR',
                     help='cambia un ajuste del ini de medida')
+    ap.add_argument('--mode', choices=tuple(lm.MODES), default='warm',
+                    help='el viaje grabado con los archivos del juego en memoria (warm) o fuera de ella (cold)')
     ap.add_argument('--prof-mb', type=int, default=2048, help='la memoria de la captura')
     ap.add_argument('--port', type=swctl.port_number, default=7790)
     ap.add_argument('--out', help='la carpeta de la traza (build/traces/<fecha>)')
     args = ap.parse_args(argv)
     exe = lm.executable(args.exe)
-    lm.prepare_save()
+    save = lm.prepare_save()
     out = args.out or os.path.join(lm.ROOT, 'build', 'traces', datetime.datetime.now().strftime('%Y%m%d-%H%M%S'))
     os.makedirs(out)
     with open(os.path.join(out, 'measure.pid'), 'w') as f:
         f.write('{}\n'.format(os.getpid()))
+    discards = []
+    print('Lleno la caché de shaders', flush=True)
+    if not lm.boot_twice(args, exe, 'warm', os.path.join(out, 'cache'), discards):
+        raise SystemExit('El ejecutable no acaba el recorrido: {}'.format('; '.join(discards)))
     try:
         path = capture(args, exe, out)
     except lm.Discard as e:
         raise SystemExit(str(e))
+    facts = lm.run_facts({'Versión': (exe, os.path.join(out, 'cache'))}, args.set, save)
+    facts += [('Viaje', args.place), ('Modo', lm.MODES[args.mode])]
+    with open(os.path.join(out, 'datos.md'), 'w', encoding='utf-8') as f:
+        f.write('# Traza de carga\n\n' + ''.join('- {}: {}\n'.format(k, v) for k, v in facts))
     with open(os.path.join(out, 'informe.txt'), 'w', encoding='utf-8') as f:
         subprocess.run([sys.executable, os.path.join(lm.ROOT, 'tools', 'swprof.py'), path, '--exe', exe], stdout=f, check=True)
     print(out)

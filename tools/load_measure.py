@@ -347,6 +347,16 @@ def driver():
         return None
 
 
+def run_facts(versions, changes, save):
+    facts = []
+    for name, (exe, run_dir) in versions.items():
+        text = read_log(run_dir)
+        facts.append((name, '{} (`savagewind` {})'.format(VERSION_LINE.search(text).group(1), sha256(exe)[:12])))
+    return facts + [('GPU y driver', driver() or GPU_LINE.search(text).group(0)),
+                    ('Ajustes', '`tools/load_measure.ini`' + ''.join(', `{} = {}`'.format(k, v) for k, v in changes)),
+                    ('Partida', '`{}`'.format(save))]
+
+
 def run(args):
     versions = {'A': executable(args.a), 'B': executable(args.b)}
     names = list(versions)
@@ -370,14 +380,8 @@ def run(args):
                 w = csv.DictWriter(f, list(rows[0]))
                 w.writeheader()
                 w.writerows(rows)
-    facts = []
-    for name, exe in versions.items():
-        text = read_log(os.path.join(out, 'cache-' + name))
-        facts.append((name, '{} (`savagewind` {})'.format(VERSION_LINE.search(text).group(1), sha256(exe)[:12])))
-    facts += [('GPU y driver', driver() or GPU_LINE.search(text).group(0)),
-              ('Ajustes', '`tools/load_measure.ini`' + ''.join(', `{} = {}`'.format(k, v) for k, v in args.set)),
-              ('Partida', '`{}`'.format(save)),
-              ('Arranques', '{} por versión'.format(args.boots))]
+    facts = run_facts({name: (exe, os.path.join(out, 'cache-' + name)) for name, exe in versions.items()}, args.set, save)
+    facts.append(('Arranques', '{} por versión'.format(args.boots)))
     text = summary(rows, names, facts, discards)
     with open(os.path.join(out, 'summary.md'), 'w', encoding='utf-8') as f:
         f.write(text)

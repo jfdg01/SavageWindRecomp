@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
+import os
 import random
+import tempfile
 import unittest
+from unittest import mock
 
 import load_measure as lm
 
@@ -90,6 +93,22 @@ class Discards(unittest.TestCase):
             lm.boot = real
         self.assertEqual(calls, ['d', 'd-repetido'])
         self.assertEqual(len(notes), 2)
+
+
+class Facts(unittest.TestCase):
+    def test_run_facts(self):
+        with tempfile.TemporaryDirectory() as d:
+            exe = os.path.join(d, 'savagewind')
+            with open(exe, 'wb') as f:
+                f.write(b'x')
+            with open(os.path.join(d, 'log.txt'), 'w') as f:
+                f.write('[savagewind] v9 abc\n[vk] GPU: Tarjeta\n')
+            with mock.patch.object(lm, 'driver', return_value=None):
+                facts = dict(lm.run_facts({'A': (exe, d)}, [('frame_rate', '0')], 'sha'))
+        self.assertEqual(facts['A'], 'v9 abc (`savagewind` 2d711642b726)')
+        self.assertEqual(facts['GPU y driver'], '[vk] GPU: Tarjeta')
+        self.assertEqual(facts['Ajustes'], '`tools/load_measure.ini`, `frame_rate = 0`')
+        self.assertEqual(facts['Partida'], '`sha`')
 
 
 if __name__ == '__main__':
