@@ -12,3 +12,5 @@ Un experimento responde a la pregunta de una issue. La issue es el cuaderno: su 
   - lo que quedó sin medir.
 - **Una comprobación confirma que el cambio de B actuó.** Un dato del log o de `loads.csv` lo demuestra, como `core_wait` a 0 sin fichas de núcleo.
 - **Las variables que cambian el tiempo de carga** están en la issue #14. Una variable nueva que aparece en un experimento entra en esa lista.
+- **Un análisis de traza que no responde a la pregunta de su issue abre una issue `pendiente`.** La issue nombra la zona o el número que faltó, con la traza que lo mostró.
+- **Una mejora de `tools/load_analysis.py` se corre otra vez sobre las trazas de los informes abiertos**, guardadas en `build/traces/`. Un informe que cambia de conclusión lleva un comentario nuevo.
