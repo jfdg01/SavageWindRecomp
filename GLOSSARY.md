@@ -6,7 +6,7 @@ El runtime que ejecuta en PC el juego recompilado, con su lanzador y sus herrami
 
 **Línea de log**:
 Un hecho del runtime, escrito para leerlo después. Lleva la hora cuando el log la tiene activada, y cuenta para el tope del log.
-_Evita_: mensaje, traza, aviso
+_Evita_: mensaje, aviso
 
 **Informe de crash**:
 Lo que el runtime escribe al morir, para saber por qué. Queda fuera del tope del log.
@@ -15,6 +15,10 @@ _Evita_: volcado, log de error
 **Respuesta de comando**:
 Un texto para quien lanzó un comando en la terminal. No es log, aunque salga por el mismo canal.
 _Evita_: salida, log de la CLI
+
+**Traza**:
+Lo que graba el perfilador en un tramo del juego: qué hace cada hilo, cuándo y cuánto tarda.
+_Evita_: captura, perfil
 
 ## La carga
 
