@@ -4,6 +4,7 @@ Un experimento responde a la pregunta de una issue. La issue es el cuaderno: su 
 
 - **El cuerpo lleva las hipótesis y el plan.** Cada hipótesis va con los datos que la apoyan. Cada experimento del plan dice qué resultado confirma o descarta cada hipótesis, antes de correrlo.
 - **A y B difieren en una sola cosa.** Una diferencia que `tools/load_measure.py` no expresa, como una variable de entorno o una opción solo en B, va en un envoltorio de shell de una sola vez en `build/`, fuera de git. El envoltorio se borra tras el informe.
+- **Una mejora de la carga se mide dos veces.** Con el tope de 60 fps del ini de medida, y otra vez sin tope (`frame_rate = 0`, vsync apagado), con las mismas rutas y repeticiones.
 - **Cada experimento deja un comentario `## Informe: <el resultado en una frase>`.** El informe lleva:
   - qué es A y qué es B: el ejecutable, las opciones y las variables de entorno;
   - el comando, la GPU y el driver, y la carpeta de datos en `build/`;
