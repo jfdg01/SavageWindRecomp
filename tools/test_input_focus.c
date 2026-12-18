@@ -73,6 +73,7 @@ bool act_cycle_live(void) { return false; }
 bool act_sprint_custom(void) { return false; }
 void act_jump_swap(bool on) { (void)on; }
 void act_moving(bool on) { (void)on; }
+void load_cost_press(void) {}
 bool bench_active(void) { return false; }
 void motion_script(float p, float r, float ps, float ys) { (void)p; (void)r; (void)ps; (void)ys; unexpected_helper(); }
 // (the control endpoint, the virtual gyro and the DSU poll: off here)

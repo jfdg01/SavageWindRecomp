@@ -26,6 +26,7 @@ int16_t g_bind_key[BIND_KEY_COUNT], g_bind_key2[BIND_KEY_COUNT];  // (nothing bo
 int16_t g_bind_pad[BIND_KEY_COUNT] = {[0 ... BIND_KEY_COUNT - 1] = -1}, g_bind_pad2[BIND_KEY_COUNT] = {[0 ... BIND_KEY_COUNT - 1] = -1};
 void act_jump_swap(bool on) { (void)on; }
 void act_moving(bool on) { (void)on; }
+void load_cost_press(void) {}
 static uint64_t test_frame = 100, pointer_injection, control_injection, replacement_retry;
 static bool game_menu = true;
 bool menu_input_captured(void) { return false; }
