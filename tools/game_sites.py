@@ -673,6 +673,9 @@ SITES = [
     # global that holds the save manager. Its area-change trigger calls it with (manager, 0, 1).
     Site('autosave_request', 'code', '90000008/9f00001f f9400108/ffc003ff f9400108 b4000008/ff00001f d10183ff a9017bfd '
          'f90013f9 a9035ff8', 0),
+    Site('warp_to', 'code', 'b4000000/ff00001f b4000001/ff00001f d10103ff a9027bfd f9001bf3 910083fd 90000008/9f00001f '
+         '91000108/ffc003ff', 0),
+    Site('warp_state', 'got', '90000008/9f00001f 52898629 72a000c9 f9400108/ffc003ff f9400108 38696908 53041100 d65f03c0', 3),
     Site('save_mgr', 'ref', '90000008/9f00001f 91000108/ffc003ff f9400114 b4000014/ff00001f 39427408 aa0003f3 '
          '36080008/fff8001f 91020260', 1),
     # A treasure chest put in the world with an item in it (runtime/items.c items_request_chest), as the amiibo drop does
@@ -940,6 +943,7 @@ OPTIONAL_GROUPS = [
     ('item_tick', 'pouch_item_get', 'pouch_mgr'),
     ('pouch_item_get_one',),  # (Cheats > Item pickup multiplier for caught things: without it they come one at a time)
     ('pouch_item_remove',),
+    ('warp_to', 'warp_state'),
     ('autosave_request', 'save_mgr'),  # (Gameplay > Autosave after an achievement: without them it does nothing)
     ('actor_create', 'actor_creator', 'actor_create_heap', 'inst_params_vt', 'inst_params_init', 'inst_params_add',
      'inst_params_add_string'),  # (reward chests: without them a reward waits for room in the pouch)
@@ -1306,6 +1310,8 @@ KNOWN = {
         'pouch_item_remove': 0x7000d93320,
         'pouch_mgr': 0x7001e18570,
         'autosave_request': 0x7000d4b2cc,
+        'warp_to': 0x7000e81a30,
+        'warp_state': 0x7001e328d8,
         'save_mgr': 0x7001e166e8,
         'actor_create': 0x7001535b10,
         'actor_creator': 0x7001e95430,

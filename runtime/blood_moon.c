@@ -55,7 +55,7 @@ static bool guest_pointer(uint64_t p, size_t size) {
 }
 
 // The open world is loaded (the world manager's stage is the main field)
-static bool in_field(void) {
+bool in_field(void) {
     if (!g_site.world_mgr) return false;
     uint64_t world = *(uint64_t *)(uintptr_t)g_site.world_mgr;
     return guest_pointer(world, 0x7da) && *(uint8_t *)(uintptr_t)(world + 0x7d9) &&

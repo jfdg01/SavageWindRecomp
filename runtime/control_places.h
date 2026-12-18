@@ -15,6 +15,7 @@ typedef struct {
     const char *sub;   // shrine: the quest title; Korok: the map square; else empty
     float x, y, z;
     bool ground;       // the position is a spot the game itself puts Link on (a start position), so he needs only a small lift
+    const char *warp_map;
 } Place;
 
 const char *place_kind_name(PlaceKind kind);  // "shrine", "korok", ...

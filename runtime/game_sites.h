@@ -98,6 +98,8 @@
     X(stamp_icon)             /* a marker gets an icon of the map screen, or none (marker, icon) */ \
     X(stamp_add)              /* a marker of the save goes on the map (map, icon, position) */ \
     X(autosave_request)       /* the save manager's autosave request (manager, 0, 1) */ \
+    X(warp_to) \
+    X(warp_state) \
     X(save_mgr)               /* the global holding the save manager */ \
     X(pouch_page_count)       /* entries on an inventory page */ \
     X(pouch_page_item)        /* PouchItem * at a page and slot */ \

@@ -10,6 +10,7 @@ extern "C" {
 bool blood_moon_request(void);
 bool blood_moon_pending(void);  // asked for, not handed to the game yet
 void blood_moon_frame(void);    // once a presented frame: hands a pending request to the game when play allows it
+bool in_field(void);
 #ifdef __cplusplus
 }
 #endif

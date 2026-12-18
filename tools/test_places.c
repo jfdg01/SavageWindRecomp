@@ -86,6 +86,9 @@ int main(void) {
     // lists
     const Place *out[10];
     CHECK(place_list(PLACE_SHRINE, 0, NULL, out, 10) == 136);
+    const Place *shrines[136];
+    place_list(PLACE_SHRINE, 0, NULL, shrines, 136);
+    for (int i = 0; i < 136; i++) CHECK(!strncmp(shrines[i]->warp_map, "MainField/", 10) && strlen(shrines[i]->warp_map) == 13);
     char *akkala[] = {(char *)"akkala"};
     int n = place_list(PLACE_STABLE, 1, akkala, out, 10);
     CHECK(n == 2);

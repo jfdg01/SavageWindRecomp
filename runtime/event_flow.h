@@ -9,6 +9,8 @@
 #include "hle.h"
 
 void fast_travel_frame(void);                                 // once a presented frame (Gameplay > Skip fast travel animation)
+bool travel_request(const char *map, const char *pos);
+void rt_travel_tick(Cpu *c);
 void quick_replace_flow(uint64_t file, const char *name);     // runtime/quick_replace.c: the chests' flows
 
 static inline bool flow_range(uint64_t at, uint64_t size) {

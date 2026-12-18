@@ -10,6 +10,7 @@
 
 #include "event_flow.h"
 #include "framepace.h"
+#include "game_sites.h"
 #include "settings.h"
 
 #define FLOW_END 0xffff
@@ -53,10 +54,34 @@ static bool travel_set(const struct Travel *t, bool skip) {
 // The flow Link leaves by stays loaded. The game binds its actors by walking it from the start, so one shortened at that
 // time has no camera bound: put back whole later, it crashed at the camera's first action. It is only shortened from the
 // map (or another page of the pause menu) until the loading screen, and whole the rest of the time.
+enum { REQUEST_NONE, REQUEST_ASKED, REQUEST_READY };
+static _Atomic int request;
+static char request_map[32], request_pos[32];
+
+RT_ON_RESET(travel_request_reset) { atomic_store(&request, REQUEST_NONE); }
+
+bool travel_request(const char *map, const char *pos) {
+    if (atomic_load(&request)) return false;
+    snprintf(request_map, sizeof request_map, "%s", map);
+    snprintf(request_pos, sizeof request_pos, "%s", pos);
+    atomic_store(&request, REQUEST_ASKED);
+    return true;
+}
+
+void rt_travel_tick(Cpu *c) {
+    if (atomic_load_explicit(&request, memory_order_acquire) != REQUEST_READY) return;
+    Cpu keep = *c;
+    c->x[0] = (uint64_t)(uintptr_t)request_map, c->x[1] = (uint64_t)(uintptr_t)request_pos, c->x[2] = 0;
+    guest_call(c, g_site.warp_to);
+    *c = keep;
+    atomic_store(&request, REQUEST_NONE);
+    LOG("[travel] asked the game for %s %s\n", request_map, request_pos);
+}
+
 static bool travel_leaving(void) {
     static int held;
     if (framepace_title_ui() || framepace_loading_ui()) return held = 0, false;
-    if (framepace_menu_ui()) return held = 120, true;
+    if (framepace_menu_ui() || atomic_load(&request)) return held = 120, true;
     return held > 0 && (framepace_in_event() || --held > 0);  // (the map closes some frames before the travel starts)
 }
 
@@ -78,6 +103,8 @@ void fast_travel_frame(void) {
         t->frames = 0;
         if (i == 1) atomic_store(&t->file, 0);
     }
+    int asked = REQUEST_ASKED;
+    atomic_compare_exchange_strong(&request, &asked, REQUEST_READY);
 }
 
 // Every event flow file, before its offsets become addresses (tools/patches.py _event_flow)

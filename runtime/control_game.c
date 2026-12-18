@@ -17,7 +17,10 @@
 #include "perfmon.h"
 #include "rt.h"
 #include "game_sites.h"
+#include "achievements.h"
 #include "blood_moon.h"
+#include "event_flow.h"
+#include "framepace.h"
 
 uint64_t renderer_present_count(void);  // presented frames (the backend)
 bool control_camera_view(float view[12]);  // the world camera's view matrix (the backend; false: none)
@@ -465,6 +468,38 @@ static void cmd_goto(int argc, char **argv, ControlReply *r) {
 
 // ---- places [kind] [words]: what `goto` knows
 #define PLACES_SHOWN 40
+static int game_flag(const char *name) {
+    uint64_t obj = 0;
+    bool s32 = false;
+    if (!ach_live_flag(ach_crc32(name), &obj, &s32) || s32) return -1;
+    return *(uint8_t *)(uintptr_t)(obj + 0xb) & 1;
+}
+static void cmd_travel(int argc, char **argv, ControlReply *r) {
+    char store[24][64], *words[24], why[400], name[40];
+    int nwords = split_words(argc, argv, store, words, 24);
+    if (nwords < 0) { control_fail(r, "travel: too many words"); return; }
+    float here[3];
+    const Place *place = place_find(nwords, words, link_position(here) ? here : NULL, why, sizeof why);
+    if (!place) { control_fail(r, "%s", why); return; }
+    if (place->kind != PLACE_SHRINE) { control_fail(r, "%s is not a shrine", place->name); return; }
+    if (!g_site.warp_to || !g_site.warp_state) { control_fail(r, "travel is not available in this game version"); return; }
+    if (framepace_title_ui() || framepace_loading_ui() || !in_field()) { control_fail(r, "Fast travel only starts in the open world"); return; }
+    if (framepace_menu_ui() || framepace_in_event()) { control_fail(r, "Fast travel can't start during a menu or an event"); return; }
+    snprintf(name, sizeof name, "Open_%s", place->key);
+    int open = game_flag(name), barred = game_flag("WarpProhibition");
+    if (open < 0 || barred < 0) { control_fail(r, "The game's data is not ready yet"); return; }
+    if (!open) { control_fail(r, "%s is not activated", place->name); return; }
+    uint64_t state = *(uint64_t *)(uintptr_t)g_site.warp_state;
+    if (barred || game_flag("WarpProhibitionArea") == 1 || game_flag("WarpProhibitionArea_Fire_Relic") == 1 ||
+        !state || *(uint8_t *)(uintptr_t)(state + 0x64c31) & 0x10) {
+        control_fail(r, "The game doesn't allow fast travel now");
+        return;
+    }
+    snprintf(name, sizeof name, "StartPos_C%s", place->key);
+    if (!travel_request(place->warp_map, name)) { control_fail(r, "A fast travel is already waiting"); return; }
+    control_field_str(r, "place", place->name);
+    control_text(r, "Travelling to %s", place->name);
+}
 static void cmd_places(int argc, char **argv, ControlReply *r) {
     char store[24][64], *words[24];
     int nwords = split_words(argc, argv, store, words, 24);
@@ -517,6 +552,7 @@ void control_game_init(void) {
         {"time", "[freeze | unfreeze | set <0-24> | <0-24>]", "Show or change the hour of the day", cmd_time, 0},
         {"shot", "<file>", "Save a screenshot as PNG", cmd_shot, 0},
         {"goto", "<x> <y> <z> | <swr:1 line> | <place>", "Go to coordinates, a place from pos or report, or a shrine, Korok, tower, stable, village by number or name", cmd_goto, 0},
+        {"travel", "<shrine>", "The game's own fast travel to an activated shrine, by number or name", cmd_travel, 0},
         {"places", "[<kind>] [words]", "List the places goto knows (shrine, tower, stable, village, landmark, korok)", cmd_places, 0},
         {"tp", "<x> <y> <z> | <swr:1 line> | <place>", "Same as goto", cmd_goto, 0},
         {"bloodmoon", "", "The game's own blood moon: its cutscene, and the monsters and materials back", cmd_bloodmoon, 0},

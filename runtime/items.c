@@ -23,6 +23,7 @@
 
 #include "control.h"
 #include "cpu.h"
+#include "event_flow.h"
 #include "game_sites.h"
 #include "gamelib.h"
 #include "hle.h"
@@ -589,6 +590,7 @@ static bool spawn_chest(Cpu *c, const Request *req, uint64_t sstr_vt) {
 void rt_item_tick(Cpu *c, uint64_t get, uint64_t mgr, uint64_t sstr_vt) {
     { extern void rt_hearts_tick(Cpu *c); rt_hearts_tick(c); }
     { extern void rt_ach_autosave_tick(Cpu *c); rt_ach_autosave_tick(c); }  // (#1275)
+    rt_travel_tick(c);
     if (!atomic_load_explicit(&g_pending, memory_order_relaxed)) return;
     Request req[32];
     pthread_mutex_lock(&g_req_lock);
