@@ -1,5 +1,6 @@
 // Launch options at start and at PLAY: see launch_flags_boot.h.
 #include "launch_flags_boot.h"
+#include "log.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -29,7 +30,7 @@ void launch_flags_boot(int argc, char **argv) {
     LfList none = {.n = 0};
     if (g_off) {
         if (lf_applied()[0]) lf_apply(&none);  // (a restart from an earlier start with them)
-        fprintf(stderr, "[flags] " LF_OFF_SWITCH ": the saved launch options are not used\n");
+        LOG("[flags] " LF_OFF_SWITCH ": the saved launch options are not used\n");
         return;
     }
     if (config) return;  // (the start screen is always clean; PLAY restarts with the flags)
@@ -39,9 +40,9 @@ void launch_flags_boot(int argc, char **argv) {
     lf_load(&l, path);  // (no file: an empty list)
     if (lf_in_effect(&l)) return;
     int n = lf_apply(&l);
-    fprintf(stderr, "[flags] %d launch option(s) from %s: restarting with them\n", n, path);
+    LOG("[flags] %d launch option(s) from %s: restarting with them\n", n, path);
     plat_exec_wait(NULL);  // (early in main: nothing open yet, and a command's exit status stays)
-    fprintf(stderr, "[flags] could not restart; going on with the options set from here\n");
+    LOG("[flags] could not restart; going on with the options set from here\n");
 }
 
 void launch_flags_play(const char *root) {
@@ -62,7 +63,7 @@ void launch_play_restart(const char *root, const char *why) {
     int n = 2;
     if (g_off) av[n++] = (char *)LF_OFF_SWITCH;  // (this start's recovery switch, kept)
     if (root && *root && strcmp(root, rt_game_dir())) av[n++] = (char *)root;
-    fprintf(stderr, "[flags] %s: restarting into the game\n", why);
+    LOG("[flags] %s: restarting into the game\n", why);
     plat_exec(av);
-    fprintf(stderr, "[flags] could not restart\n");
+    LOG("[flags] could not restart\n");
 }

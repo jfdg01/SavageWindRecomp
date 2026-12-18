@@ -1,5 +1,6 @@
 // Achievements: checking a save image against the table, and keeping what has been earned (runtime/achievements.h).
 #include "achievements.h"
+#include "log.h"
 
 #include <pthread.h>
 #include <stdatomic.h>
@@ -624,8 +625,8 @@ static int update(const char *save_path, const AchSave *s, time_t now, time_t wr
             if (!master && played) ach_save_get_named(s, g_ach_defs[i].flag, &raw);  // (for the log)
             bool more = prev ? raw > prev->raw[i] : raw > 0;
             if (played && met)
-                fprintf(stderr, "[achievements] %s: save written, Master Mode %d, count %u (before %d), %s\n", g_ach_defs[i].id,
-                        master, raw, prev ? (int)prev->raw[i] : -1, g_global[i] ? "had it" : blocked ? "blocked" : "");
+                LOG("[achievements] %s: save written, Master Mode %d, count %u (before %d), %s\n", g_ach_defs[i].id,
+                    master, raw, prev ? (int)prev->raw[i] : -1, g_global[i] ? "had it" : blocked ? "blocked" : "");
             if (!master) raw = 0;
             sl->raw[i] = raw;
             if (met && master && play && more && !g_global[i] && !blocked)
@@ -668,7 +669,7 @@ static bool back_flush(time_t now, int *fresh) {
             uint32_t t = d->min ? d->min : 1;
             if (!g_back_master || g_global[i] || g_live_raw[i] <= g_back_base_raw[i] || g_live_raw[i] < t) continue;
             master_unlock(i, -1, now, t), dirty = true, (*fresh)++;
-            fprintf(stderr, "[achievements] %s: met while playing in Master Mode\n", d->id);
+            LOG("[achievements] %s: met while playing in Master Mode\n", d->id);
             continue;
         }
         if (!live_kind(d->kind) || !g_live[i] || g_back_base[i] || g_live_told[i]) continue;
@@ -716,7 +717,7 @@ int ach_live_update(const AchSave *s, time_t now) {
     if (was_quiet && !quiet) {  // (settled: what the game's flags meet now, for the log)
         int n = 0;
         for (int i = 0; i < g_ach_count && i < MAX_ACH; i++) n += met[i];
-        fprintf(stderr, "[achievements] the game's flags settled: %d achievements met\n", n);
+        LOG("[achievements] the game's flags settled: %d achievements met\n", n);
     }
     was_quiet = quiet;
     // ACH_MASTER as it happens: its flag going up in the game's memory while playing in Master Mode (the save the game
@@ -728,7 +729,7 @@ int ach_live_update(const AchSave *s, time_t now) {
         g_live_raw[i] = raw;
         if (!up || quiet || blocked || !master || g_global[i] || !master_met[i]) continue;
         master_unlock(i, -1, now, master_t[i]), dirty = true, fresh++;
-        fprintf(stderr, "[achievements] %s: met while playing in Master Mode\n", g_ach_defs[i].id);
+        LOG("[achievements] %s: met while playing in Master Mode\n", g_ach_defs[i].id);
     }
     Slot *sl = active_slot >= 0 ? &slots[active_slot] : NULL;
     for (int i = 0; sl && !quiet && i < g_ach_count && i < MAX_ACH; i++)  // (the progress shown: as it is now)

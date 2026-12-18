@@ -2,6 +2,7 @@
 // (the reader's own checks, not the game's table). With some: what a real one has, and its files written to a folder:
 // test_nup <file.nup>... [--to <folder>]
 #include "../runtime/nup.c"
+#include "test_log_stub.h"
 
 static int fails;
 #define CHECK(c, ...) do { if (!(c)) { fails++; fprintf(stderr, "FAIL line %d: ", __LINE__); fprintf(stderr, __VA_ARGS__); fputc('\n', stderr); } } while (0)

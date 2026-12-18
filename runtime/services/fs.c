@@ -2732,7 +2732,7 @@ static void capture_manual_saves(void) {
     if (!atomic_load(&g_save_history_retention)) return;
     ScReport r = {0};
     if (sc_history_capture(sp_session_save_dir(), &r) != SC_OK) {
-        fprintf(stderr, "[saves] manual history: %s\n", r.detail);
+        LOG("[saves] manual history: %s\n", r.detail);
         atomic_store(&g_save_history_dirty, true);  // retry on the next commit
     }
     sc_report_free(&r);

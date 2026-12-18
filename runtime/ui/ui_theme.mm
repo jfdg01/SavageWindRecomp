@@ -5,6 +5,7 @@
 #include <string>
 
 #include "imgui.h"
+#include "../log.h"
 #include "imgui_internal.h"
 
 #include "i18n.h"
@@ -172,7 +173,7 @@ UiImage ui_image(const char *file) {
             rt_image_free(px);
         }
     }
-    if (!slot->img.tex) fprintf(stderr, "[ui] no %s: drawn in text instead\n", file);
+    if (!slot->img.tex) LOG("[ui] no %s: drawn in text instead\n", file);
     return slot->img;
 }
 

@@ -3,6 +3,7 @@
 #include <stdalign.h>
 
 #include "../runtime/game_flags.c"
+#include "test_log_stub.h"
 
 GameSites g_site;
 static uint32_t flag[GOPT_COUNT][16];  // the flags' objects: a bool at +0xb, an s32 at +0x18

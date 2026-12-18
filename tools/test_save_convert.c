@@ -26,6 +26,7 @@ static void *test_realloc(void *p, size_t n) {
 }
 #define realloc test_realloc
 #include "../runtime/services/save_convert.c"  // (the whole file: the test reaches its helpers)
+#include "test_log_stub.h"
 #undef realloc
 
 static int convert_cmd(int argc, char **argv) {

@@ -1,5 +1,6 @@
 // Savage Wind entry: load modules, set up the kernel, run nn::init::Start on the main thread.
 #include <SDL3/SDL.h>
+#include <errno.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -94,14 +95,14 @@ __attribute__((constructor(101))) static void reserve_guest_space(void) {
     const char *tries = getenv("SAVAGEWIND_REEXEC");
     int n = tries ? atoi(tries) : 0;
     if (n >= 20) {
-        fprintf(stderr, "FATAL: guest address range %llx-%llx is not free\n", GUEST_LO, GUEST_HI);
+        LOG_CRASH("FATAL: guest address range %llx-%llx is not free\n", GUEST_LO, GUEST_HI);
         exit(1);
     }
     char buf[16];
     snprintf(buf, sizeof buf, "%d", n + 1);
     setenv("SAVAGEWIND_REEXEC", buf, 1);
     plat_exec_wait(NULL);
-    perror("re-exec");
+    LOG_CRASH("re-exec: %s\n", strerror(errno));
     exit(1);
 }
 
@@ -239,14 +240,14 @@ static int scan_shaders(const char *root) {
     snprintf(image, sizeof image, "%s/romfs", root);
     SaSet set;
     uint64_t t0 = plat_now_ns();
-    if (!shader_archive_scan(image, &set, NULL, NULL, why, sizeof why)) { fprintf(stderr, "[shaders] %s\n", why); return 1; }
+    if (!shader_archive_scan(image, &set, NULL, NULL, why, sizeof why)) { LOG_REPLY("[shaders] %s\n", why); return 1; }
     int n[6] = {0}, prog[3] = {0};
     for (int i = 0; i < set.nshaders; i++) n[set.shaders[i].stage]++;
     for (int i = 0; i < set.nprograms; i++) prog[set.programs[i].cs >= 0 ? 2 : 0]++;
-    fprintf(stderr, "[shaders] %llu files (%llu MB) in %.1f s: %d archives, %d programs (%d compute), %d shaders: %d vertex, "
-            "%d fragment, %d compute\n", (unsigned long long)set.files, (unsigned long long)(set.bytes >> 20),
-            (plat_now_ns() - t0) / 1e9, set.nsources, set.nprograms, prog[2], set.nshaders, n[STAGE_VERTEX], n[STAGE_FRAGMENT],
-            n[STAGE_COMPUTE]);
+    LOG_REPLY("[shaders] %llu files (%llu MB) in %.1f s: %d archives, %d programs (%d compute), %d shaders: %d vertex, "
+              "%d fragment, %d compute\n", (unsigned long long)set.files, (unsigned long long)(set.bytes >> 20),
+              (plat_now_ns() - t0) / 1e9, set.nsources, set.nprograms, prog[2], set.nshaders, n[STAGE_VERTEX], n[STAGE_FRAGMENT],
+              n[STAGE_COMPUTE]);
 #ifndef SW_METAL
     {   // the shader key log of earlier sessions (SAVAGEWIND_CACHE_DIR): which of the shaders the game drew are in the
         // archives found, and the vertex attribute kinds they were drawn with, by archive and attribute
@@ -264,14 +265,14 @@ static int scan_shaders(const char *root) {
                 if ((in >> a) & 1 && e[i].key.attr_kind[a] < 5) kinds[k >= 0 ? set.shaders[k].source : set.nsources][a][e[i].key.attr_kind[a]]++;
         }
         if (n)
-            fprintf(stderr, "[shaders] key log: %d shader keys; found in the archives: vertex %d of %d, fragment %d of %d, compute %d of %d\n",
-                    n, found[STAGE_VERTEX], all[STAGE_VERTEX], found[STAGE_FRAGMENT], all[STAGE_FRAGMENT], found[STAGE_COMPUTE], all[STAGE_COMPUTE]);
+            LOG_REPLY("[shaders] key log: %d shader keys; found in the archives: vertex %d of %d, fragment %d of %d, compute %d of %d\n",
+                      n, found[STAGE_VERTEX], all[STAGE_VERTEX], found[STAGE_FRAGMENT], all[STAGE_FRAGMENT], found[STAGE_COMPUTE], all[STAGE_COMPUTE]);
         for (int src = 0; src <= set.nsources && n; src++)
             for (int a = 0; a < 32; a++) {
                 int *c = kinds[src][a];
                 if (c[1] + c[2] + c[3] + c[4])
-                    fprintf(stderr, "  attribute %2d: float %d, int %d, uint %d, int->float %d, uint->float %d  %s\n", a, c[0], c[1], c[2], c[3], c[4],
-                            src < set.nsources ? set.sources[src] : "(not in the archives)");
+                    LOG_REPLY("  attribute %2d: float %d, int %d, uint %d, int->float %d, uint->float %d  %s\n", a, c[0], c[1], c[2], c[3], c[4],
+                              src < set.nsources ? set.sources[src] : "(not in the archives)");
             }
         free(kinds);
         free(e);
@@ -280,7 +281,7 @@ static int scan_shaders(const char *root) {
     if (getenv("SAVAGEWIND_SCAN_LIST")) {
         int *per = calloc((size_t)set.nsources, sizeof *per);
         for (int i = 0; i < set.nshaders; i++) per[set.shaders[i].source]++;
-        for (int i = 0; i < set.nsources; i++) if (per[i] || getenv("SAVAGEWIND_SCAN_LIST")[0] == '2') fprintf(stderr, "  %5d %s\n", per[i], set.sources[i]);
+        for (int i = 0; i < set.nsources; i++) if (per[i] || getenv("SAVAGEWIND_SCAN_LIST")[0] == '2') LOG_REPLY("  %5d %s\n", per[i], set.sources[i]);
         free(per);
     }
     shader_archive_free(&set);
@@ -295,7 +296,7 @@ static int scan_shaders(const char *root) {
 static void *precompile_progress(void *arg) {
     ShaderPrecompile *p = arg;
     while (atomic_load(&p->state) < SP_DONE) {
-        fprintf(stderr, "\r[precompile] %3d%%", (int)(shader_precompile_progress(p) * 100));
+        LOG_REPLY("\r[precompile] %3d%%", (int)(shader_precompile_progress(p) * 100));
         SDL_Delay(500);
     }
     return NULL;
@@ -311,7 +312,7 @@ static int precompile_shaders(const char *root, bool if_needed) {
         char date[32] = "";
         int nsh = 0;
         if (shader_precompile_status(&nsh, date, sizeof date) == 1) {
-            fprintf(stderr, "[precompile] up to date: %d shaders, %s\n", nsh, date);
+            LOG_REPLY("[precompile] up to date: %d shaders, %s\n", nsh, date);
             return 0;
         }
     }
@@ -322,15 +323,15 @@ static int precompile_shaders(const char *root, bool if_needed) {
     pthread_create(&t, NULL, precompile_progress, &p);
     bool ok = shader_precompile_run(&p, image);
     pthread_join(t, NULL);
-    fprintf(stderr, "\n[precompile] %s: %d shaders, %d translations (%d made, %d cached, %d failed) in %.1f s%s%s\n",
-            ok ? "done" : "stopped", p.shaders, p.keys, p.made, p.cached, p.failed, p.seconds, ok ? "" : ": ", ok ? "" : p.why);
+    LOG_REPLY("\n[precompile] %s: %d shaders, %d translations (%d made, %d cached, %d failed) in %.1f s%s%s\n",
+              ok ? "done" : "stopped", p.shaders, p.keys, p.made, p.cached, p.failed, p.seconds, ok ? "" : ": ", ok ? "" : p.why);
     if (!getenv("SAVAGEWIND_PRECOMPILE_NO_PIPELINES")) {  // the seeded pipelines' pre-warm it started: built and kept
         extern bool vk_pso_prewarm_running(void);
         extern void vk_pipeline_cache_save(void);
         double w0 = plat_now_ns() / 1e9;
         while (vk_pso_prewarm_running()) SDL_Delay(100);
         vk_pipeline_cache_save();
-        fprintf(stderr, "[precompile] pipelines pre-warmed and saved (%.1f s)\n", plat_now_ns() / 1e9 - w0);
+        LOG_REPLY("[precompile] pipelines pre-warmed and saved (%.1f s)\n", plat_now_ns() / 1e9 - w0);
     }
     return ok ? 0 : 1;
 }
@@ -344,7 +345,7 @@ static int export_pipeline_seed(const char *root, const char *out) {
     char image[1100], why[256] = "";
     snprintf(image, sizeof image, "%s/romfs", root);
     bool ok = shader_precompile_export_seed(image, out, why, sizeof why);
-    fprintf(stderr, "[precompile] pipeline seed %s: %s%s\n", ok ? "written" : "NOT written", out, ok ? "" : why);
+    LOG_REPLY("[precompile] pipeline seed %s: %s%s\n", ok ? "written" : "NOT written", out, ok ? "" : why);
     return ok ? 0 : 1;
 }
 #endif
@@ -355,7 +356,7 @@ static int dump_romfs(const char *root, const char *out_path) {
     char dir[1100], why[256] = "";
     snprintf(dir, sizeof dir, "%s/romfs", root);
     RomfsImage *img = romfs_image_open(dir, why, sizeof why);
-    if (!img) { fprintf(stderr, "[romfs] cannot read %s: %s\n", dir, why); return 1; }
+    if (!img) { LOG_REPLY("[romfs] cannot read %s: %s\n", dir, why); return 1; }
     FILE *out = fopen(out_path, "wb");
     uint64_t size = romfs_image_size(img), chunk = 8u << 20;
     uint8_t *buf = malloc(chunk);
@@ -363,14 +364,14 @@ static int dump_romfs(const char *root, const char *out_path) {
     for (uint64_t off = 0; ok && off < size; off += chunk) {
         uint64_t n = size - off < chunk ? size - off : chunk;
         ok = romfs_image_pread(img, buf, n, off) == (ssize_t)n && fwrite(buf, 1, n, out) == n;
-        if ((off / chunk) % 64 == 0) fprintf(stderr, "\r[romfs] %llu / %llu MB", (unsigned long long)(off >> 20),
-                                             (unsigned long long)(size >> 20));
+        if ((off / chunk) % 64 == 0) LOG_REPLY("\r[romfs] %llu / %llu MB", (unsigned long long)(off >> 20),
+                                               (unsigned long long)(size >> 20));
     }
     if (out && fclose(out) != 0) ok = false;
     if (!ok) remove(out_path);
     free(buf);
     romfs_image_close(img);
-    fprintf(stderr, "\n[romfs] %s %s\n", ok ? "wrote" : "failed to write", out_path);
+    LOG_REPLY("\n[romfs] %s %s\n", ok ? "wrote" : "failed to write", out_path);
     return ok ? 0 : 1;
 }
 
@@ -386,7 +387,7 @@ int launcher_prepare(const char *root, const char *src, const char *to);  // --p
 static void build_code_progress(double fraction, const char *step) {  // (--build-game-code)
     static int last = -1;
     int pc = (int)(fraction * 100);
-    if (pc != last) fprintf(stderr, "[gamebuild] %3d%% %s\n", last = pc, step ? step : "");
+    if (pc != last) LOG_REPLY("[gamebuild] %3d%% %s\n", last = pc, step ? step : "");
 }
 bool launcher_config_key_held(void);  // (macOS: Option held while the app opens)
 // The start's steps before a window, in the log (#1281: a start that stayed without a window logged nothing after the
@@ -429,7 +430,7 @@ int main(int argc, char **argv) {
 #endif
     // every log starts with which Savage Wind made it: the version and the source it was built from (Makefile SW_SOURCE)
     extern const char *rt_version(void);  // (runtime/ui/launcher.mm)
-    fprintf(stderr, "[savagewind] Savage Wind %s (%s)\n", rt_version(), SW_SOURCE);
+    LOG("[savagewind] Savage Wind %s (%s)\n", rt_version(), SW_SOURCE);
 #ifdef _WIN32
     // A crash's report from the start, not from the game's: setup and the start screen crashed in drivers (Intel's,
     // #1502) with nothing in the log to say where (kernel.c installs it again, a no-op)
@@ -545,7 +546,7 @@ int main(int argc, char **argv) {
     if (add_steam) {  // what Configuration's Add to Steam does, from a terminal (runtime/steam_shortcuts.h)
         char msg[800];
         bool ok = steam_add_savage_wind(msg, sizeof msg);
-        fprintf(stderr, "[steam] %s\n", msg);
+        LOG("[steam] %s\n", msg);
         printf("%s\n", msg);
         return ok ? 0 : 1;
     }
@@ -558,12 +559,12 @@ int main(int argc, char **argv) {
         char why[800] = "";
         uint64_t t0 = plat_now_ns();
         bool ok = gamebuild_run(root, &o, why, sizeof why);
-        fprintf(stderr, "[gamebuild] %s in %.0f s%s%s\n", ok ? "built" : "failed", (plat_now_ns() - t0) / 1e9, ok ? "" : ": ", why);
+        LOG_REPLY("[gamebuild] %s in %.0f s%s%s\n", ok ? "built" : "failed", (plat_now_ns() - t0) / 1e9, ok ? "" : ": ", why);
         return ok ? 0 : 1;
     }
     if (prepare) {  // a launcher brings the player's own copy: the setup of the start screen, with no window
         if (!game_src) {
-            fprintf(stderr, "[prepare] --prepare needs --game <folder with exefs and romfs>\n");
+            LOG_REPLY("[prepare] --prepare needs --game <folder with exefs and romfs>\n");
             return 1;
         }
         return launcher_prepare(root, game_src, place[0] ? place : NULL);
@@ -647,7 +648,7 @@ int main(int argc, char **argv) {
         // (Saves > Back up at each start: the session's profile, so after sp_session_begin; before the lock)
         { extern void save_backup_at_start(void); save_backup_at_start(); }
         if (sc_lock_take(sp_session_save_dir(), &save_lock) == SC_LOCK_BUSY)
-            fprintf(stderr, "[saves] another Savage Wind is running with this save folder; saving from both can overwrite saves\n");
+            LOG("[saves] another Savage Wind is running with this save folder; saving from both can overwrite saves\n");
         { extern void fs_manual_history_start(bool); fs_manual_history_start(save_lock != NULL); }
 #ifndef SW_METAL
         // the start screen's picture, moving, until the game's title screen is up (vulkan/device.c; a window made

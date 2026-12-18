@@ -42,7 +42,7 @@ static void benchopt_env_on(void) {
         int v = i >= 0 && opt_default[i] ? opt_default[i] : 1;
         if (nlen < len) v = atoi(e + nlen + 1);
         if (i >= 0 && v >= 0 && v <= 4096) g_opt[i] = v;
-        else fprintf(stderr, "[opt] SAVAGEWIND_OPT_ON: no switch %.*s (or its value is not 0 to 4096)\n", (int)len, e);
+        else LOG("[opt] SAVAGEWIND_OPT_ON: no switch %.*s (or its value is not 0 to 4096)\n", (int)len, e);
         e += len;
         if (*e == ',') e++;
     }
@@ -59,7 +59,7 @@ __attribute__((constructor)) static void benchopt_env(void) {
         } else {
             int i = find(e, len);
             if (i >= 0) g_opt[i] = 0;
-            else fprintf(stderr, "[opt] SAVAGEWIND_OPT_OFF: no switch named %.*s\n", (int)len, e);
+            else LOG("[opt] SAVAGEWIND_OPT_OFF: no switch named %.*s\n", (int)len, e);
         }
         e += len;
         if (*e == ',') e++;

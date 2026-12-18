@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "imgui.h"
+#include "../log.h"
 #include "imgui_internal.h"  // (ImDrawListSharedData: the white pixel's UV for hand-made geometry)
 #include "splash.h"
 
@@ -163,14 +164,14 @@ static void load(bool own_default) {
     unsigned char *px = NULL;
     for (;;) {
         if (!rt_image_info(path, &w, &h) || w <= 0 || h <= 0 || w > 8192 || h > 8192)
-            fprintf(stderr, "[splash] %s: not a JPEG / PNG up to 8192x8192\n", path);
+            LOG("[splash] %s: not a JPEG / PNG up to 8192x8192\n", path);
         else if (!(px = rt_image_rgba(path, &w, &h)))
-            fprintf(stderr, "[splash] %s: %s\n", path, rt_image_error());
+            LOG("[splash] %s: %s\n", path, rt_image_error());
         if (px || !user || !own_default || !default_picture(path, sizeof path)) break;
         user = false;  // (the player's picture failed: Savage Wind's own instead)
     }
     if (!px) {
-        fprintf(stderr, "[splash] using the drawn art\n");
+        LOG("[splash] using the drawn art\n");
         return;
     }
     unsigned char *soft = w < 640 ? soften(px, &w, &h) : NULL;
@@ -194,7 +195,7 @@ static void load(bool own_default) {
     else rt_image_free(px);
     if (g_tex) g_tex_w = w, g_tex_h = h;
     g_tex_default = g_tex && !user;
-    fprintf(stderr, "[splash] %s (%dx%d)%s\n", path, w, h, g_tex ? "" : ": no texture, using the drawn art");
+    LOG("[splash] %s (%dx%d)%s\n", path, w, h, g_tex ? "" : ": no texture, using the drawn art");
 }
 
 void splash_load(void) { load(false); }

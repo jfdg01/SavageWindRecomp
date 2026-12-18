@@ -1,5 +1,6 @@
 // Synthetic downloadable-content validator tests; no game files needed. make test-dlc-check
 #include "dlc_check.h"
+#include "test_log_stub.h"
 
 #include <assert.h>
 #include <dirent.h>

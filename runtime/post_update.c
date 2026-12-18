@@ -1,5 +1,6 @@
 // What the game does around SW Update (runtime/post_update.h).
 #include "post_update.h"
+#include "log.h"
 
 #if defined(_WIN32) || defined(__linux__)
 #include <dirent.h>
@@ -143,7 +144,7 @@ bool post_update_pending(const char *version) {
 static void log_folder_names(const char *dir) {
     DIR *d = opendir(dir);
     if (!d) {
-        fprintf(stderr, "[update] %s: not there\n", dir);
+        LOG("[update] %s: not there\n", dir);
         return;
     }
     char names[800] = "";
@@ -154,7 +155,7 @@ static void log_folder_names(const char *dir) {
         snprintf(names + k, sizeof names - k, "%s%s", k ? ", " : "", e->d_name);
     }
     closedir(d);
-    fprintf(stderr, "[update] %s: %s\n", dir, names);
+    LOG("[update] %s: %s\n", dir, names);
 }
 
 // Everything inside dir, the folder itself stays. Never through a link. Files in use stay until the next time.
@@ -196,16 +197,16 @@ static void clear_amd_vulkan_cache(void) {
     }
     snprintf(vk, sizeof vk, "%s/VkCache", amd);
     if (!file_there(vk)) {
-        fprintf(stderr, "[update] AMD Vulkan cache: no VkCache folder here\n");
+        LOG("[update] AMD Vulkan cache: no VkCache folder here\n");
         return;
     }
     if (rt_is_link(amd) || rt_is_link(vk)) {
-        fprintf(stderr, "[update] AMD Vulkan cache: a link, left alone\n");
+        LOG("[update] AMD Vulkan cache: a link, left alone\n");
         return;
     }
     int removed = 0, kept = 0;
     clear_folder(vk, &removed, &kept);
-    fprintf(stderr, "[update] AMD Vulkan cache: %d files removed, %d left\n", removed, kept);
+    LOG("[update] AMD Vulkan cache: %d files removed, %d left\n", removed, kept);
 }
 
 #endif
@@ -238,7 +239,7 @@ void post_update_reset_shaders(const char *version) {
     clear_amd_vulkan_cache();
 #endif
     write_line(p, version);
-    fprintf(stderr, "[update] new version %s: shader caches emptied\n", version);
+    LOG("[update] new version %s: shader caches emptied\n", version);
 }
 
 #ifdef _WIN32
@@ -268,7 +269,7 @@ void post_update_finish(const char *version) {
 #else
     appimage_remove_old();
 #endif
-    fprintf(stderr, "[update] version %s is set up\n", version);
+    LOG("[update] version %s is set up\n", version);
 }
 
 void post_update_tidy(const char *version) {
@@ -363,7 +364,7 @@ static void *check_thread(void *arg) {
             remove(out);
         }
     }
-    fprintf(stderr, "[update] check: state %d %s %s\n", (int)st, version, message);
+    LOG("[update] check: state %d %s %s\n", (int)st, version, message);
     pthread_mutex_lock(&g_check_lock);
     g_state = st;
     snprintf(g_version, sizeof g_version, "%s", version);
@@ -392,7 +393,7 @@ static void *check_thread(void *arg) {
     }
     if (!ok) snprintf(g_message, sizeof g_message, "%s", pb.title);
     pthread_mutex_unlock(&g_check_lock);
-    fprintf(stderr, "[update] check: state %d %s %s\n", (int)g_state, g_version, g_message);
+    LOG("[update] check: state %d %s %s\n", (int)g_state, g_version, g_message);
     return NULL;
 }
 #endif
@@ -426,10 +427,10 @@ static void launcher_find(void) {
     else up[0] = 0;
     g_launcher = uc_launcher_installed(dir, up, launcher_file, getenv("RECOMPLAUNCHER"));
     if (g_launcher && !uc_launcher_updates(g_launcher, rt_version())) {
-        fprintf(stderr, "[update] installed by %s, which doesn't offer newer nightly builds: checking for them here\n", g_launcher);
+        LOG("[update] installed by %s, which doesn't offer newer nightly builds: checking for them here\n", g_launcher);
         g_launcher = NULL;
     }
-    if (g_launcher) fprintf(stderr, "[update] installed by %s, which updates it: no update checks of its own\n", g_launcher);
+    if (g_launcher) LOG("[update] installed by %s, which updates it: no update checks of its own\n", g_launcher);
 }
 
 const char *update_launcher(void) {
@@ -537,7 +538,7 @@ bool update_apply_start(void) { return false; }
 bool update_rollback_start(void) {
     UpdateProblem pb = {{0}};
     if (appimage_go_back(&pb)) appimage_relaunch(&pb);
-    fprintf(stderr, "[update] going back: %s\n", pb.title);
+    LOG("[update] going back: %s\n", pb.title);
     return false;
 }
 #endif

@@ -29,6 +29,7 @@
 #include <atomic>
 
 #include "i18n.h"
+#include "../log.h"
 #include "launch_flags_ui.h"
 #include "file_size_cache.h"
 #include "imgui.h"
@@ -118,7 +119,7 @@ static void save_png(id<MTLTexture> tex, const char *path) {
         CGImageDestinationAddImage(dest, img, NULL);
         CGImageDestinationFinalize(dest);
         CFRelease(dest);
-    } else fprintf(stderr, "[launcher] can't write %s\n", path);
+    } else LOG("[launcher] can't write %s\n", path);
     CFRelease(url), CGImageRelease(img), CGContextRelease(ctx), CGColorSpaceRelease(cs);
 }
 #endif
@@ -264,8 +265,8 @@ static std::string check_romfs(const std::string &romfs, const GameVersion &v, b
     unsigned files = 0;
     unsigned long long bytes = 0;
     if (!strcmp(found, v.name) && v.romfs_files) tally_files(romfs, &files, &bytes);  // (only for the right version)
-    fprintf(stderr, "[launcher] romfs: version \"%s\", %u files, %llu bytes (%s wants \"%s\", %u, %llu)\n", found, files,
-            bytes, v.id, v.name, v.romfs_files, v.romfs_bytes);
+    LOG("[launcher] romfs: version \"%s\", %u files, %llu bytes (%s wants \"%s\", %u, %llu)\n", found, files,
+        bytes, v.id, v.name, v.romfs_files, v.romfs_bytes);
     char msg[400] = "";
     if (!*found) snprintf(msg, sizeof msg, "%s", tr("It has no System/Version.txt."));
     else if (strcmp(found, v.name)) {
@@ -301,7 +302,7 @@ static std::string check_copied_files(const std::string &root) {
 static void remove_old_image(const std::string &root) {
     if (file_exists(root + "/romfs.bin") && check_copied_files(root).empty() &&
         rt_remove_game_file(root.c_str(), "romfs.bin"))
-        fprintf(stderr, "[launcher] removed the old game data image (romfs.bin)\n");
+        LOG("[launcher] removed the old game data image (romfs.bin)\n");
 }
 
 // A RomFS with the DLC merged into it (#188, #242, #1070): some guides copy the DLC's RomFS over the game's. The game
@@ -347,7 +348,7 @@ static bool g_confirm_delete;       // game-files page: "Delete the game files?"
 static bool g_confirm_setup;        // game-files page: "Set up game files again?" shown (#1079)
 
 static void set_job(const std::string &s, bool failed = false, const std::string &hint = "") {
-    if (failed) fprintf(stderr, "[launcher] FAILED: %s | %s\n", s.c_str(), hint.c_str());
+    if (failed) LOG("[launcher] FAILED: %s | %s\n", s.c_str(), hint.c_str());
     pthread_mutex_lock(&g_lock);
     g_job = s;
     g_job_failed = failed;
@@ -474,8 +475,8 @@ static void find_game(const std::string &dir, int depth, std::string &exefs, std
         if (!exefs.empty() && romfs.empty() && n == "romfs" && file_exists(dir + "/System/Version.txt")) { romfs = dir; return; }
         if (exefs.empty()) exefs = dir;
         if (file_exists(dir + "/System/Version.txt"))
-            fprintf(stderr, "[launcher] %s holds RomFS files as well (System/Version.txt): they are not the game's RomFS\n",
-                    dir.c_str());
+            LOG("[launcher] %s holds RomFS files as well (System/Version.txt): they are not the game's RomFS\n",
+                dir.c_str());
         return;
     }
     if (is_dlc_romfs(dir)) { dlc.push_back(dir); return; }            // (a DLC's own tree)
@@ -703,7 +704,7 @@ static bool copy_source_intact(const std::string &romfs, const GameVersion &v) {
 // Builds the game code from the copied files (a few minutes); false = failed (the job line says so)
 static bool build_game_code(void) {
     if (rt_romfs_dlc_merged((g_root + "/romfs").c_str())) {
-        fprintf(stderr, "[launcher] game code not built: the DLC is merged into romfs\n");
+        LOG("[launcher] game code not built: the DLC is merged into romfs\n");
         set_dlc_merged_failure();
         return false;
     }
@@ -714,7 +715,7 @@ static bool build_game_code(void) {
     g_build_frac = 0;
     bool ok = gamebuild_run(g_root.c_str(), &o, why, sizeof why);
     if (!ok) {
-        fprintf(stderr, "[launcher] game code: %s\n", why);
+        LOG("[launcher] game code: %s\n", why);
         set_build_failure(why);
     }
     return ok;
@@ -742,7 +743,7 @@ static void run_precompile(void) {
     if (ok) set_job("Shaders precompiled.");
     else if (atomic_load(&g_pc.state) == SP_CANCELLED) set_job("Shader precompilation stopped.");
     else {
-        fprintf(stderr, "[launcher] shader precompilation: %s\n", g_pc.why);
+        LOG("[launcher] shader precompilation: %s\n", g_pc.why);
         set_job("The shaders couldn't be precompiled", true, "The game runs all the same: shaders then compile the first "
                 "time they are drawn. The log has the details.");
     }
@@ -797,7 +798,7 @@ static bool run_dlss_fetch(void) {
     char why[300];
     bool ok = dlss_fetch_run(dlss_progress, why, sizeof why);
     g_dlss_fetching = false;
-    if (!ok) fprintf(stderr, "[launcher] NVIDIA DLSS: %s\n", why);
+    if (!ok) LOG("[launcher] NVIDIA DLSS: %s\n", why);
     return ok;
 }
 // Intel's library for Video > Upscaler's Intel XeSS (runtime/xess_fetch.h), the same way: after a setup when its option
@@ -816,7 +817,7 @@ static bool run_xess_fetch(void) {
     char why[300];
     bool ok = xess_fetch_run(xess_progress, why, sizeof why);
     g_xess_fetching = false;
-    if (!ok) fprintf(stderr, "[launcher] Intel XeSS: %s\n", why);
+    if (!ok) LOG("[launcher] Intel XeSS: %s\n", why);
     return ok;
 }
 static void *xess_fetch_thread(void *) {
@@ -976,10 +977,10 @@ static void dlc_log(const RtDlcCheck &c) {
     last_state = c.state, last_detail = cur;
     if (c.state == RT_DLC_NONE) return;
     if (c.state == RT_DLC_READY)
-        fprintf(stderr, "[launcher] dlc: ready (aoc1 + aoc2, version \"%s\")\n", c.version);
+        LOG("[launcher] dlc: ready (aoc1 + aoc2, version \"%s\")\n", c.version);
     else
-        fprintf(stderr, "[launcher] dlc: %s (mask=0x%x version=\"%s\" detail=\"%s\"%s)\n", rt_dlc_state_name(c.state),
-                c.present_mask, c.version, c.detail, c.nested ? " nested" : "");
+        LOG("[launcher] dlc: %s (mask=0x%x version=\"%s\" detail=\"%s\"%s)\n", rt_dlc_state_name(c.state),
+            c.present_mask, c.version, c.detail, c.nested ? " nested" : "");
 }
 
 static void refresh_dlc(void) {
@@ -1000,8 +1001,8 @@ static void *dlc_check_thread(void *) {
     pthread_mutex_unlock(&g_lock);
     dlc_log(c);
     if (c.state == RT_DLC_READY) {
-        fprintf(stderr, "[launcher] dlc verified: %u files, %llu bytes (version \"%s\")\n", c.files,
-                (unsigned long long)c.bytes, c.version);
+        LOG("[launcher] dlc verified: %u files, %llu bytes (version \"%s\")\n", c.files,
+            (unsigned long long)c.bytes, c.version);
         char ok[256];
         snprintf(ok, sizeof ok, tr("Downloadable content verified: %u files, %llu MB (version %s)."), c.files,
                  (unsigned long long)(c.bytes >> 20), c.version);
@@ -1043,12 +1044,12 @@ static bool setup_dlc(std::vector<std::string> dlc) {
         const std::string &d = by_files[i].second, n = aoc_name(AOC_DIR, (int)i + 1);
         std::string to = g_root + "/" + n;
         if (file_exists(to) || rt_is_link(to.c_str())) {  // (still there: a link, left alone - never copied into)
-            fprintf(stderr, "[launcher] DLC: %s/%s is in the way (a link?)\n", g_root.c_str(), n.c_str());
+            LOG("[launcher] DLC: %s/%s is in the way (a link?)\n", g_root.c_str(), n.c_str());
             remove_dlc(g_root);
             return false;
         }
-        fprintf(stderr, "[launcher] DLC %zu: %s (%u files, version \"%s\")\n", i + 1, d.c_str(), by_files[i].first,
-                aoc_version(d).c_str());
+        LOG("[launcher] DLC %zu: %s (%u files, version \"%s\")\n", i + 1, d.c_str(), by_files[i].first,
+            aoc_version(d).c_str());
         if (!romfs_copy_tree(d.c_str(), (g_root + "/" + n).c_str(), setup_progress)) { remove_dlc(g_root); return false; }
     }
     return true;
@@ -1072,17 +1073,17 @@ static bool setup_one_dlc(const std::string &d) {
     // (the one-file DLC that such a choice put in aoc1 before: to aoc2, where it belongs, beside the one with the data)
     if (data && is_dir(a1) && !rt_is_link(a1.c_str()) && count_files(a1, 2) <= 1 && !file_exists(a2) &&
         !rt_is_link(a2.c_str()) && rename(a1.c_str(), a2.c_str()) != 0)
-        fprintf(stderr, "[launcher] DLC: moving %s to %s failed\n", a1.c_str(), a2.c_str());
+        LOG("[launcher] DLC: moving %s to %s failed\n", a1.c_str(), a2.c_str());
     int slot = data ? 1 : 2;
     std::string n = aoc_name(AOC_DIR, slot), to = g_root + "/" + n;
     rt_remove_game_file(g_root.c_str(), n.c_str());
     rt_remove_game_file(g_root.c_str(), aoc_name(AOC_IMAGE, slot).c_str());
     if (file_exists(to) || rt_is_link(to.c_str())) {  // (still there: a link, left alone - never copied into)
-        fprintf(stderr, "[launcher] DLC: %s/%s is in the way (a link?)\n", g_root.c_str(), n.c_str());
+        LOG("[launcher] DLC: %s/%s is in the way (a link?)\n", g_root.c_str(), n.c_str());
         return false;
     }
-    fprintf(stderr, "[launcher] DLC %d: %s (%u files, version \"%s\")\n", slot, d.c_str(), count_files(d, ~0u),
-            aoc_version(d).c_str());
+    LOG("[launcher] DLC %d: %s (%u files, version \"%s\")\n", slot, d.c_str(), count_files(d, ~0u),
+        aoc_version(d).c_str());
     if (!romfs_copy_tree(d.c_str(), to.c_str(), setup_progress)) {
         rt_remove_game_file(g_root.c_str(), n.c_str());
         return false;
@@ -1124,7 +1125,7 @@ static void set_nup_failure(NupResult r, const char *found) {
     char head[800];
     const GameVersion *v;
     RtDlcCheck dc;
-    fprintf(stderr, "[launcher] NUP: problem %d %s\n", (int)r, found);
+    LOG("[launcher] NUP: problem %d %s\n", (int)r, found);
     switch (r) {
     case NUP_NOT_NUP:
         set_job("That isn't a NUP file", true, "Choose a .nup file, or the folder that holds the extracted game files (exefs and romfs).");
@@ -1203,7 +1204,7 @@ static void *extract_thread(void *) {
         }
         if (!new_version || !gamelib_present(g_root.c_str())) {  // (the same game code as the last version: nothing to build)
             if (!room_for_build() || !build_game_code()) goto done;
-        } else fprintf(stderr, "[launcher] update: the game code is already right for this version\n");
+        } else LOG("[launcher] update: the game code is already right for this version\n");
         goto check;
     }
     if (src.empty() && rt_game_place_missing(old_root.c_str())) { set_place_missing_failure(); goto done; }
@@ -1221,7 +1222,7 @@ static void *extract_thread(void *) {
     if (nups.size() == 1 && exefs.empty() && romfs.empty() && dlc.empty()) {  // (chosen, or the only thing in the folder)
         std::vector<std::string> set = nup_set(nups[0]);
         std::vector<const char *> paths;
-        for (auto &p : set) paths.push_back(p.c_str()), fprintf(stderr, "[launcher] NUP: %s\n", p.c_str());
+        for (auto &p : set) paths.push_back(p.c_str()), LOG("[launcher] NUP: %s\n", p.c_str());
         char found[700] = "";
         NupResult r;
         set_job("Reading the NUP file...");
@@ -1237,8 +1238,8 @@ static void *extract_thread(void *) {
                                 "or choose another copy.");
                         goto done;
                     }
-        fprintf(stderr, "[launcher] NUP: game %s, DLC %s, %u files, %llu MB\n", in_nup.game ? in_nup.version : "no",
-                in_nup.dlc ? "3.0" : "no", in_nup.files, (unsigned long long)(in_nup.bytes >> 20));
+        LOG("[launcher] NUP: game %s, DLC %s, %u files, %llu MB\n", in_nup.game ? in_nup.version : "no",
+            in_nup.dlc ? "3.0" : "no", in_nup.files, (unsigned long long)(in_nup.bytes >> 20));
         if (!in_nup.game) {  // the DLC alone: added to the game files set up, as from a folder
             if (!check_copied_files(g_root).empty()) {
                 set_job("Set up the game files first", true, "Choose the folder with the game files (exefs and romfs) and set "
@@ -1275,7 +1276,7 @@ static void *extract_thread(void *) {
     if (!nup) {
         std::string id;
         if (!nso_build_id(exefs + "/main", &id)) { set_failure(FAIL_VERSION); goto done; }
-        fprintf(stderr, "[launcher] main build id %s\n", id.c_str());
+        LOG("[launcher] main build id %s\n", id.c_str());
         if (!supported_main(id)) {  // (before copying 15 GB)
             const GameVersion *v = main_version(id);
             if (v) g_files_version = v->name;
@@ -1287,12 +1288,12 @@ static void *extract_thread(void *) {
         std::string found = check_romfs(romfs, *v, false);  // (the RomFS that goes with that ExeFS)
         if (!found.empty()) { set_romfs_failure(*v, found); goto done; }
         if (!movies_complete(romfs)) {
-            fprintf(stderr, "[launcher] romfs: Movie/ has fewer than the game's %u videos\n", MOVIE_FILES);
+            LOG("[launcher] romfs: Movie/ has fewer than the game's %u videos\n", MOVIE_FILES);
             set_failure(FAIL_MISSING);
             goto done;
         }
         if (rt_romfs_dlc_merged(romfs.c_str())) {  // (before copying 15 GB)
-            fprintf(stderr, "[launcher] romfs: the DLC is merged into %s\n", romfs.c_str());
+            LOG("[launcher] romfs: the DLC is merged into %s\n", romfs.c_str());
             set_dlc_merged_failure();
             goto done;
         }
@@ -1321,7 +1322,7 @@ static void *extract_thread(void *) {
             }
             rt_set_game_dir(to.c_str());
             g_root = to, moved = true;
-            fprintf(stderr, "[launcher] game files: from now on in %s (were in %s)\n", to.c_str(), old_root.c_str());
+            LOG("[launcher] game files: from now on in %s (were in %s)\n", to.c_str(), old_root.c_str());
         }
         // (the picked folder can't be inside Savage Wind's own copy: setting up again deletes that first)
         if (own) {
@@ -1404,14 +1405,14 @@ done:
             bool ours = old_root != RT_GAME_DIR_DEFAULT || post_update_shipped();
             if (ours && (from_old || !path_inside(src, old_root))) {
                 bool ok = rt_remove_game_files(old_root.c_str());
-                fprintf(stderr, "[launcher] old copy of the game files in %s: %s\n", old_root.c_str(), ok ? "deleted" : "not deleted");
-            } else fprintf(stderr, "[launcher] old copy of the game files left in %s\n", old_root.c_str());
+                LOG("[launcher] old copy of the game files in %s: %s\n", old_root.c_str(), ok ? "deleted" : "not deleted");
+            } else LOG("[launcher] old copy of the game files left in %s\n", old_root.c_str());
         } else if (old_good) {  // (back to the copy there was; the unfinished one goes)
             std::string bad = g_root;
             rt_set_game_dir(old_root.c_str());
             g_root = old_root;
             if (!path_inside(src, bad)) rt_remove_game_files(bad.c_str());
-            fprintf(stderr, "[launcher] game files: back in %s\n", old_root.c_str());
+            LOG("[launcher] game files: back in %s\n", old_root.c_str());
         } else {  // (none before: the next try goes on there)
             snprintf(g_settings.game_files_dir, sizeof g_settings.game_files_dir, "%s", g_root == RT_GAME_DIR_DEFAULT ? "" : g_root.c_str());
             settings_save();
@@ -1493,7 +1494,7 @@ extern "C" int launcher_setup_cli(const char *root, const char *src, const char 
     // for no device's switches and built no pipelines, precompiled.txt said so, and the first start precompiled again
     // (a start past the start screen played on them: frames of 1-2 s as they were translated again).
     if (shader_precompile_available() && !getenv("SAVAGEWIND_PRECOMPILE_NO_PIPELINES") && !ui_window_init_cli())
-        fprintf(stderr, "[launcher] no display: shaders precompiled without a device (the first start finishes them)\n");
+        LOG("[launcher] no display: shaders precompiled without a device (the first start finishes them)\n");
 #endif
     pthread_t t;
     pthread_create(&t, NULL, extract_thread, NULL);
@@ -1668,7 +1669,7 @@ static void select_game_folder(const std::string &path) {
 static void SDLCALL picked(void *, const char *const *files, int) {
     if (!files) {
         const char *err = SDL_GetError();
-        if (err && err[0]) fprintf(stderr, "[launcher] folder dialog error: %s\n", err);
+        if (err && err[0]) LOG("[launcher] folder dialog error: %s\n", err);
         set_job("Folder picker failed to open", true, "Type or paste the folder path below instead.");
         return;
     }
@@ -1817,7 +1818,7 @@ static bool swmm_start(const std::string &exe) {
     bool portable = is_dir(dir + "/config");
     const char *argv[] = {exe.c_str(), portable ? "--portable" : NULL, NULL};  // (i18n-skip: an argument)
     bool ok = plat_start_program(argv);
-    fprintf(stderr, "[launcher] %s SWMM+ (%s)\n", ok ? "started" : "couldn't start", exe.c_str());
+    LOG("[launcher] %s SWMM+ (%s)\n", ok ? "started" : "couldn't start", exe.c_str());
     return ok;
 }
 
@@ -1865,7 +1866,7 @@ static void swmm_question(float s) {
         settings_save();
         swmm_setup_folder(swmm_settings_path(g_swmm_ask), true);  // (SWMM+ manages this folder)
         if (swmm_start(g_swmm_ask)) {
-            fprintf(stderr, "[launcher] Configuration closes for SWMM+\n");
+            LOG("[launcher] Configuration closes for SWMM+\n");
             exit(0);
         }
         g_swmm_error = tr("SWMM+ couldn't be started.");
@@ -1992,7 +1993,7 @@ extern "C" void launcher_swmm_mods_apply(void) {
         return;
     }
     ours = setenv("SAVAGEWIND_ROMFS_OVERLAY", m.dir.c_str(), 1) == 0;
-    fprintf(stderr, "[launcher] SWMM+'s mods with this run: %d (%s)\n", (int)m.names.size(), m.dir.c_str());
+    LOG("[launcher] SWMM+'s mods with this run: %d (%s)\n", (int)m.names.size(), m.dir.c_str());
 }
 
 // This Savage Wind's program, as SWMM+ is to start it (a Linux AppImage: the AppImage, not its mounted inside)
@@ -2056,19 +2057,19 @@ static void swmm_setup_folder(const std::string &file, bool take_over) {
             if (swmm_same_exe(v, exe)) return;
             bool named = !v.empty() && v != "null" && v != "~";  // (i18n-skip: YAML's empty values)
             if (named && !take_over) {
-                fprintf(stderr, "[launcher] SWMM+ settings kept (they name a Savage Wind already): %s\n", file.c_str());
+                LOG("[launcher] SWMM+ settings kept (they name a Savage Wind already): %s\n", file.c_str());
                 return;
             }
-            if (named) fprintf(stderr, "[launcher] SWMM+ named another Savage Wind: %s\n", v.c_str());  // (i18n-skip: a log line)
+            if (named) LOG("[launcher] SWMM+ named another Savage Wind: %s\n", v.c_str());  // (i18n-skip: a log line)
             out = text.substr(0, at + 1) + line + (eol == std::string::npos ? "\n" : text.substr(eol));
         }
     }
     SDL_CreateDirectory(dir.c_str());
     FILE *f = fopen(file.c_str(), "wb");
-    if (!f) { fprintf(stderr, "[launcher] couldn't write SWMM+'s settings: %s\n", file.c_str()); return; }
+    if (!f) { LOG("[launcher] couldn't write SWMM+'s settings: %s\n", file.c_str()); return; }
     fwrite(out.data(), 1, out.size(), f);
     fclose(f);
-    fprintf(stderr, "[launcher] SWMM+ set up for %s (%s)\n", exe.c_str(), file.c_str());
+    LOG("[launcher] SWMM+ set up for %s (%s)\n", exe.c_str(), file.c_str());
 }
 
 static bool swmm_install_start(void) {
@@ -2089,7 +2090,7 @@ static bool swmm_install_start(void) {
 #endif
     g_swmm_proc = plat_spawn(argv, log.c_str(), false);
     g_swmm_started = SDL_GetTicks();
-    fprintf(stderr, "[launcher] SWMM+ installer %s (log: %s)\n", g_swmm_proc ? "started" : "couldn't start", log.c_str());
+    LOG("[launcher] SWMM+ installer %s (log: %s)\n", g_swmm_proc ? "started" : "couldn't start", log.c_str());
     return g_swmm_proc != 0;
 #endif
 }
@@ -2101,10 +2102,10 @@ static void swmm_install_finish(void) {
     std::string exe = swmm_game_exe();
     const char *argv[] = {exe.c_str(), "--config", NULL};  // (i18n-skip: an argument)
     if (!exe.empty() && plat_start_program(argv)) {
-        fprintf(stderr, "[launcher] SWMM+ installed: Configuration starts again\n");
+        LOG("[launcher] SWMM+ installed: Configuration starts again\n");
         exit(0);
     }
-    fprintf(stderr, "[launcher] SWMM+ installed; Configuration couldn't start again\n");
+    LOG("[launcher] SWMM+ installed; Configuration couldn't start again\n");
     g_swmm_install = SWMM_INSTALL_NONE;  // (SWMM+ is found now: its buttons open it)
 }
 
@@ -2125,7 +2126,7 @@ static void swmm_install_dialog(float s) {
     if (g_swmm_install == SWMM_INSTALL_RUNNING) {  // (the installer's end: found where it puts SWMM+, or failed)
         int rc = plat_proc_wait(g_swmm_proc, false);
         if (rc >= 0) {
-            fprintf(stderr, "[launcher] SWMM+ installer ended (%d)\n", rc);
+            LOG("[launcher] SWMM+ installer ended (%d)\n", rc);
             if (rc == 0 && !swmm_find(true).empty()) swmm_install_finish();
             else g_swmm_install = SWMM_INSTALL_FAILED;
         }
@@ -2303,8 +2304,8 @@ static bool bc_start(int job, int pack) {
     g_bc.exe = exe;
     g_bc.progress = -1;
     if (job != BC_STATUS) g_bc.error.clear();
-    fprintf(stderr, "[launcher] better controllers: %s %s %s\n", verb, pack >= 0 ? k_pad_packs[pack].key : "",
-            g_bc.proc ? "started" : "couldn't start");
+    LOG("[launcher] better controllers: %s %s %s\n", verb, pack >= 0 ? k_pad_packs[pack].key : "",
+        g_bc.proc ? "started" : "couldn't start");
     return g_bc.proc != 0;
 }
 
@@ -2344,7 +2345,7 @@ static void bc_poll(void) {
     int job = g_bc.job;
     g_bc.job = BC_NONE;
     g_bc.proc = 0;
-    fprintf(stderr, "[launcher] better controllers: job %d ended (%d)\n", job, rc);
+    LOG("[launcher] better controllers: job %d ended (%d)\n", job, rc);
     if (job == BC_STATUS) {
         if (rc == 0) bc_parse_status(t);
         else g_bc.known = true, g_bc.error = "SWMM+ " + std::to_string(rc);  // (i18n-skip: an exit code; an SWMM+ without the command: older)
@@ -2991,7 +2992,7 @@ extern "C" void boot_splash_close(void) {
 // shader pipelines need a window and are left out: they compile when first drawn). 0: the game files are ready.
 extern "C" int launcher_prepare(const char *root, const char *src, const char *to) {
     g_root = root;
-    if (to && !choose_place(to)) { fprintf(stderr, "[prepare] the game files can't go in %s\n", to); return 1; }
+    if (to && !choose_place(to)) { LOG("[prepare] the game files can't go in %s\n", to); return 1; }
     g_src = src;
     g_busy = true;
     if (post_update_pending(SW_VERSION)) post_update_reset_shaders(SW_VERSION);  // (as a plain start does)
@@ -3099,7 +3100,7 @@ extern "C" void launcher_run(const char *root, int mode) {
     bool play_selected = false;  // (Play selected on the first frame; again after a "Title screen" reboot)
     bool tip_then_play = false;  // (setup mode: the game files just got ready; the first-start note, then the game)
     if (auto_setup) {
-        fprintf(stderr, "[launcher] setting up this version by itself (%s)\n", status.empty() ? "new version" : status.c_str());
+        LOG("[launcher] setting up this version by itself (%s)\n", status.empty() ? "new version" : status.c_str());
         page = SETUP;
         g_src.clear();
         g_busy = true;
@@ -3111,7 +3112,7 @@ extern "C" void launcher_run(const char *root, int mode) {
     // (runtime/main.c, LAUNCHER_SHADERS) a plain start whose shaders aren't precompiled for this GPU and driver: they
     // are now, on the overlay (Esc / B stops it: what is done stays), then on into the game as after a setup
     if (mode == 3 && status.empty() && !auto_setup) {
-        fprintf(stderr, "[launcher] precompiling the shaders before the game\n");
+        LOG("[launcher] precompiling the shaders before the game\n");
         page = SETUP;
         g_file_size.set_suspended(true);
         g_busy = true;
@@ -3161,7 +3162,7 @@ extern "C" void launcher_run(const char *root, int mode) {
         g_src = t;
         g_busy = true;
         extract_thread(NULL);
-        fprintf(stderr, "[launcher] setup: %s -> %s\n", g_job.c_str(), check_game_files(g_root).empty() ? "READY" : "NOT READY");
+        LOG("[launcher] setup: %s -> %s\n", g_job.c_str(), check_game_files(g_root).empty() ? "READY" : "NOT READY");
         exit(0);
     }
     if (const char *t = getenv("SAVAGEWIND_LAUNCHER_SETUP")) {  // (test) <folder>: Set up started on the start screen
@@ -3177,7 +3178,7 @@ extern "C" void launcher_run(const char *root, int mode) {
         bool ok = delete_game_files();
         status = check_game_files(g_root);
         refresh_dlc();
-        fprintf(stderr, "[launcher] delete %.1f GB: %s -> %s\n", gb, ok ? "ok" : "refused", status.c_str());
+        LOG("[launcher] delete %.1f GB: %s -> %s\n", gb, ok ? "ok" : "refused", status.c_str());
         if (!status.empty()) page = SETUP;
     }
     // SAVAGEWIND_LAUNCHER_PRECOMPILE=1 (test): the shaders precompiled at once, with the overlay's frames timed into the log
@@ -3203,8 +3204,8 @@ extern "C" void launcher_run(const char *root, int mode) {
             pc_frames++, pc_slow += dt > 100000000, pc_worst = dt > pc_worst ? dt : pc_worst, pc_last = now;
             if (int st = atomic_load(&g_pc.state); st != pc_st) {
                 if (pc_st != SP_IDLE)
-                    fprintf(stderr, "[launcher] precompile step %d: %.1f s, %d frames, %d over 100 ms, the longest %.0f ms\n", pc_st,
-                            (now - pc_t0) / 1e9, pc_frames, pc_slow, pc_worst / 1e6);
+                    LOG("[launcher] precompile step %d: %.1f s, %d frames, %d over 100 ms, the longest %.0f ms\n", pc_st,
+                        (now - pc_t0) / 1e9, pc_frames, pc_slow, pc_worst / 1e6);
                 pc_st = st, pc_t0 = now, pc_frames = pc_slow = 0, pc_worst = 0;
                 if (st >= SP_DONE) exit(0);
             }
@@ -3511,7 +3512,7 @@ extern "C" void launcher_run(const char *root, int mode) {
                         static int stale = -1;
                         if (stale < 0) {
                             stale = shader_precompile_available() && shader_precompile_status(NULL, NULL, 0) == 2;
-                            if (stale) fprintf(stderr, "[launcher] the precompiled shaders are out of date (a new driver or translator)\n");
+                            if (stale) LOG("[launcher] the precompiled shaders are out of date (a new driver or translator)\n");
                         }
                         if (stale && state_row(ICON_WARNING, UI_YELLOW, tr("Shaders out of date"),
                                                tr("This only needs to be done once and may take a while."), "Precompile",

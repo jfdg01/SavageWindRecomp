@@ -20,6 +20,7 @@
 #include <unistd.h>
 
 #include "../gamelib.h"
+#include "../log.h"
 #include "../platform.h"
 
 #ifndef MAP_FIXED_NOREPLACE
@@ -129,8 +130,8 @@ void plat_cpu_placement(void) {
         if (CPU_ISSET(c, &all) && core_first(c, &all) == c) CPU_SET(c, &one), cores++;
     const char *x = getenv("SAVAGEWIND_ONE_PER_CORE");
     bool on = cores && (x ? atoi(x) != 0 : plat_one_per_core_default(cores, logical));
-    fprintf(stderr, "[cpu] %d cores, %d logical processors: %s\n", cores, logical,
-            on ? "one logical processor per core" : "all logical processors");
+    LOG("[cpu] %d cores, %d logical processors: %s\n", cores, logical,
+        on ? "one logical processor per core" : "all logical processors");
     if (!on || cores == logical) return;
     DIR *d = opendir("/proc/self/task");
     for (struct dirent *e; d && (e = readdir(d));)
@@ -230,7 +231,7 @@ static void log_to_file(void) {
 static void require_cpu(void) {
     const char *need = gamelib_cpu_problem();
     if (!need) return;
-    fprintf(stderr, "FATAL: Savage Wind needs %s.\n", need);
+    LOG_CRASH("FATAL: Savage Wind needs %s.\n", need);
     exit(1);
 }
 
@@ -352,7 +353,7 @@ void plat_fatal_notice(void) {
 
 const char *rt_host_fn_name(uint64_t pc, uint64_t *offset);  // runtime/dispatch.c
 
-void plat_print_backtrace(void) {
+void plat_print_backtrace(void (*out)(const char *fmt, ...)) {
     void *bt[64];
     int n = backtrace(bt, 64);
     Dl_info self = {0};
@@ -366,10 +367,10 @@ void plat_print_backtrace(void) {
         if (!s && ours) s = rt_host_fn_name(pc, &off);
         const char *mod = di.dli_fname ? (strrchr(di.dli_fname, '/') ? strrchr(di.dli_fname, '/') + 1 : di.dli_fname) : "?";
         uint64_t moff = pc - (uint64_t)(uintptr_t)di.dli_fbase;
-        if (s && ours) fprintf(stderr, "  #%-2d %016llx %s+%llx (savagewind+%llx)\n", i, (unsigned long long)pc, s,
-                               (unsigned long long)off, (unsigned long long)moff);
-        else if (s) fprintf(stderr, "  #%-2d %016llx %s+%llx (%s)\n", i, (unsigned long long)pc, s, (unsigned long long)off, mod);
-        else fprintf(stderr, "  #%-2d %016llx %s+%llx\n", i, (unsigned long long)pc, mod, (unsigned long long)moff);
+        if (s && ours) out("  #%-2d %016llx %s+%llx (savagewind+%llx)\n", i, (unsigned long long)pc, s,
+                           (unsigned long long)off, (unsigned long long)moff);
+        else if (s) out("  #%-2d %016llx %s+%llx (%s)\n", i, (unsigned long long)pc, s, (unsigned long long)off, mod);
+        else out("  #%-2d %016llx %s+%llx\n", i, (unsigned long long)pc, mod, (unsigned long long)moff);
     }
 }
 

@@ -18,6 +18,7 @@
 #include <string.h>
 
 #include "../runtime/achievements.h"
+#include "test_log_stub.h"
 
 static uint8_t *slurp(const char *p, size_t *n) {
     FILE *f = fopen(p, "rb");

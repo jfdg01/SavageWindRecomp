@@ -19,6 +19,7 @@
 #include <sys/ucontext.h>
 #include <unistd.h>
 
+#include "../log.h"
 #include "../platform.h"
 
 static mach_timebase_info_data_t tb;
@@ -186,11 +187,11 @@ const char *plat_symbol(uint64_t pc, uint64_t *offset) {
 
 void plat_fatal_notice(void) {}  // (the log / terminal shows it)
 
-void plat_print_backtrace(void) {
+void plat_print_backtrace(void (*out)(const char *fmt, ...)) {
     void *bt[64];
     int n = backtrace(bt, 64);
     char **syms = backtrace_symbols(bt, n);
-    for (int i = 0; i < n; i++) fprintf(stderr, "  %s\n", syms[i]);
+    for (int i = 0; i < n; i++) out("  %s\n", syms[i]);
 }
 
 static void crash_handler(int sig, siginfo_t *si, void *ctx) {

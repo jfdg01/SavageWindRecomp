@@ -1,6 +1,7 @@
 // runtime/game_file_check.c: the built-in table's consistency and the check's verdicts on synthetic folders (no game
 // files). With a folder argument it checks that folder as the setup does and prints the result (a real copy: OK).
 #include "game_file_check.h"
+#include "test_log_stub.h"
 
 #include <stdio.h>
 #include <stdlib.h>

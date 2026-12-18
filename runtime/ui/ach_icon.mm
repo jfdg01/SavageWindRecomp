@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "ach_icon.h"
+#include "../log.h"
 #include "imageload.h"
 
 extern "C" {
@@ -54,12 +55,12 @@ ImTextureID texture(const unsigned char *px, int w, int h) {
 // A picture file (PNG / JPEG) that is there: 0 if it can't be read
 ImTextureID load_file(const char *path, int w, int h) {
     if (w <= 0 || h <= 0 || w > 1024 || h > 1024) {
-        fprintf(stderr, "[achievements] %s: %dx%d, icons are up to 1024x1024\n", path, w, h);
+        LOG("[achievements] %s: %dx%d, icons are up to 1024x1024\n", path, w, h);
         return 0;
     }
     unsigned char *px = rt_image_rgba(path, &w, &h);
     if (!px) {
-        fprintf(stderr, "[achievements] %s: %s\n", path, rt_image_error());
+        LOG("[achievements] %s: %s\n", path, rt_image_error());
         return 0;
     }
     ImTextureID tex = texture(px, w, h);
@@ -128,14 +129,14 @@ ImTextureID load_stock_icon(const char *path) {
     static const char k_bntx[4] = {'B', 'N', 'T', 'X'}, k_brti[4] = {'B', 'R', 'T', 'I'};  // (the texture file, its texture)
     size_t bn = find(k_bntx, 0), ti = bn == (size_t)-1 ? bn : find(k_brti, bn);
     if (ti == (size_t)-1) {
-        if (!u.empty()) fprintf(stderr, "[achievements] %s: no texture in it\n", path);
+        if (!u.empty()) LOG("[achievements] %s: no texture in it\n", path);
         return 0;
     }
     uint32_t fmt = rd<uint32_t>(u, ti + 0x1c), w = rd<uint32_t>(u, ti + 0x24), h = rd<uint32_t>(u, ti + 0x28);
     uint32_t bhl = rd<uint32_t>(u, ti + 0x34), size = rd<uint32_t>(u, ti + 0x50);
     uint64_t data = bn + rd<uint64_t>(u, bn + rd<uint64_t>(u, ti + 0x70));
     if ((fmt >> 8) != 0x0b || !w || !h || w > 1024 || h > 1024 || bhl > 5 || data + size > u.size()) {
-        fprintf(stderr, "[achievements] %s: not an icon this reads (format %#x, %ux%u)\n", path, fmt, w, h);
+        LOG("[achievements] %s: not an icon this reads (format %#x, %ux%u)\n", path, fmt, w, h);
         return 0;
     }
     std::vector<uint8_t> px((size_t)w * h * 4);

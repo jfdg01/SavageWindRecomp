@@ -20,6 +20,7 @@
 #include "../runtime/services/save_profiles.h"
 #include "../runtime/services/save_convert.h"
 #include "../runtime/settings.h"
+#include "test_log_stub.h"
 
 Settings g_settings;  // (save_profiles.c reads save_dir: Options > Saves > Save folder, empty here)
 

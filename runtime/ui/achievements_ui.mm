@@ -75,7 +75,7 @@ void pull_new(double now) {
     while ((shown.size() < 3 || progress_one() != shown.end()) && due()) {
         if (!(demo_due && !demo_ids.empty()) && !ach_toast_take(&i)) break;
         if (shown.size() >= 3) shown.erase(progress_one());
-        if (demo_due && !demo_ids.empty()) i = demo_ids.front(), demo_ids.pop_front(), fprintf(stderr, "[achievements] demo toast\n");
+        if (demo_due && !demo_ids.empty()) i = demo_ids.front(), demo_ids.pop_front(), LOG("[achievements] demo toast\n");
         int kind = i >= ACH_TOAST_CHEST ? 3 : i >= ACH_TOAST_WAITING ? 2 : i >= ACH_TOAST_REWARD ? 1 : 0;
         shown.push_back({i - kind * ACH_TOAST_REWARD, kind, now, false, 0, 0});
         any = true;

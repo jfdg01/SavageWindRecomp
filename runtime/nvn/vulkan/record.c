@@ -929,15 +929,15 @@ void vk_view_describe(VkImageView v, char *s, size_t n);  // textures.c
 static void begin_note_attachment(const char *what, const VkRenderingAttachmentInfo *at) {
     char d[160];
     vk_view_describe(at->imageView, d, sizeof d);
-    fprintf(stderr, "  %s: view %p %s, layout %d, load %d store %d%s\n", what, (void *)at->imageView, d, (int)at->imageLayout,
-            (int)at->loadOp, (int)at->storeOp, at->pNext ? ", feedback loop" : "");
+    LOG_CRASH("  %s: view %p %s, layout %d, load %d store %d%s\n", what, (void *)at->imageView, d, (int)at->imageLayout,
+              (int)at->loadOp, (int)at->storeOp, at->pNext ? ", feedback loop" : "");
 }
 static void begin_note(void) {
     const VkRenderingInfo *ri = begin_cur;
     if (!ri) return;
-    fprintf(stderr, "in vkCmdBeginRendering: area %dx%d at %d,%d, %u layers, %u color attachments%s%s\n",
-            (int)ri->renderArea.extent.width, (int)ri->renderArea.extent.height, ri->renderArea.offset.x, ri->renderArea.offset.y,
-            ri->layerCount, ri->colorAttachmentCount, ri->pDepthAttachment ? ", depth" : "", ri->pStencilAttachment ? ", stencil" : "");
+    LOG_CRASH("in vkCmdBeginRendering: area %dx%d at %d,%d, %u layers, %u color attachments%s%s\n",
+              (int)ri->renderArea.extent.width, (int)ri->renderArea.extent.height, ri->renderArea.offset.x, ri->renderArea.offset.y,
+              ri->layerCount, ri->colorAttachmentCount, ri->pDepthAttachment ? ", depth" : "", ri->pStencilAttachment ? ", stencil" : "");
     char what[16];
     for (uint32_t i = 0; i < ri->colorAttachmentCount && i < 16; i++) {
         snprintf(what, sizeof what, "color %u", i);
@@ -947,9 +947,9 @@ static void begin_note(void) {
     if (ri->pStencilAttachment) begin_note_attachment("stencil", ri->pStencilAttachment);
     VkCommandBuffer cb = begin_past[begin_n % BEGIN_PAST].cb;  // (its own: begin_rendering wrote it before the call)
     for (uint32_t i = begin_n < BEGIN_PAST ? 0 : begin_n - BEGIN_PAST + 1; i < begin_n; i++)
-        fprintf(stderr, "  %u before: %ux%u, %u color attachments%s%s\n", begin_n - i, begin_past[i % BEGIN_PAST].w,
-                begin_past[i % BEGIN_PAST].h, begin_past[i % BEGIN_PAST].ncolor, begin_past[i % BEGIN_PAST].depth ? ", depth" : "",
-                begin_past[i % BEGIN_PAST].cb == cb ? "" : " (another command buffer)");
+        LOG_CRASH("  %u before: %ux%u, %u color attachments%s%s\n", begin_n - i, begin_past[i % BEGIN_PAST].w,
+                  begin_past[i % BEGIN_PAST].h, begin_past[i % BEGIN_PAST].ncolor, begin_past[i % BEGIN_PAST].depth ? ", depth" : "",
+                  begin_past[i % BEGIN_PAST].cb == cb ? "" : " (another command buffer)");
 }
 static void begin_rendering(VkCommandBuffer cb, const VkRenderingInfo *ri) {
     rt_crash_note = begin_note;

@@ -302,8 +302,8 @@ static void pipe_crash_note(void) {
     for (int i = 0; i < 32; i++) {
         const PipeTh *t = &w->th[i];
         if (!t->w || atomic_load(&t->pair) < 0) continue;
-        fprintf(stderr, "  the driver was compiling shader %016llx, for %.1f s%s\n", (unsigned long long)atomic_load(&t->shader),
-                (SDL_GetTicksNS() - atomic_load(&t->since)) / 1e9, t == pipe_self ? " (the thread that crashed)" : "");
+        LOG_CRASH("  the driver was compiling shader %016llx, for %.1f s%s\n", (unsigned long long)atomic_load(&t->shader),
+                  (SDL_GetTicksNS() - atomic_load(&t->since)) / 1e9, t == pipe_self ? " (the thread that crashed)" : "");
     }
 }
 

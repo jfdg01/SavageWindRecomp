@@ -553,6 +553,6 @@ void map_stamps_save_written(const char *game_data) {
         ok = !rename(part, path);
     }
     if (ok) LOG("[stamps] %u written to %s\n", h.count, path);
-    else fprintf(stderr, "[stamps] %u stamps could not be written to %s\n", h.count, path);
+    else LOG("[stamps] %u stamps could not be written to %s\n", h.count, path);
     free(copy);
 }

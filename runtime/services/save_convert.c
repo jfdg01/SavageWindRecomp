@@ -1,6 +1,7 @@
 // Wii U / Cemu save import: see save_convert.h. The conversion follows tools/botw_save_convert.py step by step (same
 // output, byte for byte, for Wii U -> Switch); the comments say where a choice comes from rather than what a line does.
 #include "save_convert.h"
+#include "../log.h"
 #include "../update_crypto.h"
 
 #include <ctype.h>
@@ -1323,7 +1324,7 @@ static ScCode install_locked(ScStage *st, const char *save_dir, const char *back
     if (rename(st->dir, save_dir) != 0) {
         int err = errno;
         if (had && rename(backup_dir, save_dir) != 0) {
-            fprintf(stderr, "[saves] %s could not be put in place (%s) and %s could not be put back\n", st->dir, strerror(err), backup_dir);
+            LOG("[saves] %s could not be put in place (%s) and %s could not be put back\n", st->dir, strerror(err), backup_dir);
             fail(r, SC_MOVED, "%s", backup_dir);
         } else
             fail(r, SC_IO, "%s: %s", st->dir, strerror(err));

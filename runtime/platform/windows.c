@@ -18,6 +18,7 @@
 #include <io.h>
 
 #include "../gamelib.h"
+#include "../log.h"
 #include "../platform.h"
 #include "../settings.h"
 
@@ -95,7 +96,7 @@ static LONG CALLBACK vectored_handler(EXCEPTION_POINTERS *ep) {
         uint64_t close = t_reclose_page;
         if (t_written) {  // the value the write left (logged by runtime/dispatch.c's watchpoint)
             uint64_t v = *(volatile uint64_t *)(uintptr_t)t_written;
-            fprintf(stderr, "[watch]   -> %016llx\n", (unsigned long long)v);
+            LOG("[watch]   -> %016llx\n", (unsigned long long)v);
             extern uint64_t rt_watch_after_write(uint64_t addr, uint64_t value);
             uint64_t moved = rt_watch_after_write(t_written, v);
             DWORD o;
@@ -170,8 +171,8 @@ void plat_commit(uint64_t addr, uint64_t size) {
     if (!size) return;
     uint64_t a = addr & ~0xFFFull, e = (addr + size + 0xFFF) & ~0xFFFull;
     if (!VirtualAlloc((void *)(uintptr_t)a, e - a, MEM_COMMIT, PAGE_READWRITE))
-        fprintf(stderr, "[plat] commit %llx+%llx failed (%lu)\n", (unsigned long long)addr,
-                (unsigned long long)size, GetLastError());
+        LOG("[plat] commit %llx+%llx failed (%lu)\n", (unsigned long long)addr,
+            (unsigned long long)size, GetLastError());
 }
 
 bool plat_guest_commit_sparse_range(uint64_t addr, uint64_t size) {
@@ -189,8 +190,8 @@ bool plat_guest_commit_sparse_range(uint64_t addr, uint64_t size) {
     }
     if (!needs_commit) return true;
     if (!VirtualAlloc((void *)(uintptr_t)begin, end - begin, MEM_COMMIT, PAGE_READWRITE)) {
-        fprintf(stderr, "[plat] sparse guest commit %llx+%llx failed (%lu)\n",
-                (unsigned long long)addr, (unsigned long long)size, GetLastError());
+        LOG("[plat] sparse guest commit %llx+%llx failed (%lu)\n",
+            (unsigned long long)addr, (unsigned long long)size, GetLastError());
         return false;
     }
     return true;
@@ -506,10 +507,10 @@ void plat_cpu_placement(void) {
     bool hybrid = cores > 0 && cores_mixed(min_eff, max_eff, min_lp, max_lp);
     const char *x = getenv("SAVAGEWIND_ONE_PER_CORE");
     bool on = one && (x ? atoi(x) != 0 : !wine && !hybrid && plat_one_per_core_default(cores, logical));
-    fprintf(stderr, "[cpu] %d cores%s, %d logical processors: %s%s\n", cores,
-            hybrid ? " (hybrid P/E)" : "", logical,
-            on ? "one logical processor per core" : "all logical processors",
-            wine && !x ? " (Wine)" : hybrid && !x ? " (hybrid architecture)" : "");
+    LOG("[cpu] %d cores%s, %d logical processors: %s%s\n", cores,
+        hybrid ? " (hybrid P/E)" : "", logical,
+        on ? "one logical processor per core" : "all logical processors",
+        wine && !x ? " (Wine)" : hybrid && !x ? " (hybrid architecture)" : "");
     if (on) SetProcessAffinityMask(GetCurrentProcess(), one);
 }
 
@@ -600,35 +601,35 @@ const char *plat_symbol(uint64_t pc, uint64_t *offset) {
 
 const char *rt_host_fn_name(uint64_t pc, uint64_t *offset);  // runtime/dispatch.c
 
-static void print_frame(int i, uint64_t pc) {
+static void print_frame(void (*out)(const char *fmt, ...), int i, uint64_t pc) {
     uint64_t off = 0;
     const char *s = plat_symbol(pc, &off);
     if (!s) s = rt_host_fn_name(pc, &off);
-    if (s) fprintf(stderr, "  #%-2d %016llx %s+%llx\n", i, (unsigned long long)pc, s, (unsigned long long)off);
-    else fprintf(stderr, "  #%-2d %016llx savagewind+%llx\n", i, (unsigned long long)pc,
-                 (unsigned long long)(pc - (uint64_t)(uintptr_t)GetModuleHandleA(NULL)));
+    if (s) out("  #%-2d %016llx %s+%llx\n", i, (unsigned long long)pc, s, (unsigned long long)off);
+    else out("  #%-2d %016llx savagewind+%llx\n", i, (unsigned long long)pc,
+             (unsigned long long)(pc - (uint64_t)(uintptr_t)GetModuleHandleA(NULL)));
 }
 
 static const CONTEXT *g_bad_call;  // (unhandled_filter) a call to an address in no module
 
-void plat_print_backtrace(void) {
+void plat_print_backtrace(void (*out)(const char *fmt, ...)) {
     void *bt[64];
     USHORT n = RtlCaptureStackBackTrace(0, 64, bt, NULL);
-    for (int i = 0; i < n; i++) print_frame(i, (uint64_t)(uintptr_t)bt[i]);
+    for (int i = 0; i < n; i++) print_frame(out, i, (uint64_t)(uintptr_t)bt[i]);
     if (!g_bad_call) return;
     // The walk above ends at that address, which has no unwind data: from its return address on, on top of the stack,
     // it is the function that made the call and its callers (#1735: only amdvlk64.dll was known, not what called it)
     CONTEXT c = *g_bad_call;
     ULONG_PTR lo, hi;
     GetCurrentThreadStackLimits(&lo, &hi);
-    fprintf(stderr, "called from:\n");
+    out("called from:\n");
     for (int i = n; i < n + 48 && c.Rsp >= lo && c.Rsp + 8 <= hi; i++) {
         if (i == n) c.Rip = *(uint64_t *)(uintptr_t)c.Rsp, c.Rsp += 8;
         DWORD64 base, frame;
         void *data;
         PRUNTIME_FUNCTION f = c.Rip ? RtlLookupFunctionEntry(c.Rip, &base, NULL) : NULL;
         if (!f) break;
-        print_frame(i, c.Rip);
+        print_frame(out, i, c.Rip);
         RtlVirtualUnwind(UNW_FLAG_NHANDLER, base, c.Rip, f, &c, &data, &frame, NULL);
     }
 }
@@ -642,12 +643,12 @@ static LONG WINAPI unhandled_filter(EXCEPTION_POINTERS *ep) {
                              er->ExceptionInformation[0] == 1 ? "write" :
                              er->ExceptionInformation[0] == 8 ? "execute" : "unknown";
         if (VirtualQuery((void *)(uintptr_t)fa, &mi, sizeof mi))
-            fprintf(stderr, "[plat] access violation: %s at %#llx, allocation %#llx+%#llx, state %#lx, protection %#lx\n",
-                    access, (unsigned long long)fa, (unsigned long long)(uintptr_t)mi.AllocationBase,
-                    (unsigned long long)mi.RegionSize, (unsigned long)mi.State, (unsigned long)mi.Protect);
+            LOG_CRASH("[plat] access violation: %s at %#llx, allocation %#llx+%#llx, state %#lx, protection %#lx\n",
+                      access, (unsigned long long)fa, (unsigned long long)(uintptr_t)mi.AllocationBase,
+                      (unsigned long long)mi.RegionSize, (unsigned long)mi.State, (unsigned long)mi.Protect);
         else
-            fprintf(stderr, "[plat] access violation: %s at %#llx, VirtualQuery failed (%lu)\n",
-                    access, (unsigned long long)fa, GetLastError());
+            LOG_CRASH("[plat] access violation: %s at %#llx, VirtualQuery failed (%lu)\n",
+                      access, (unsigned long long)fa, GetLastError());
     }
     char what[48];
     snprintf(what, sizeof what, "exception %08lx", er->ExceptionCode);
@@ -669,7 +670,7 @@ static void on_abort(int sig) {
     (void)sig;
     signal(SIGABRT, SIG_DFL);
     extern _Noreturn void rt_fatal_trace(void);
-    fprintf(stderr, "FATAL: abort() called (a C++ exception, out of memory or a library's own check)\n");
+    LOG_CRASH("FATAL: abort() called (a C++ exception, out of memory or a library's own check)\n");
 }
 
 void plat_crash_handler_install(void) {
@@ -705,7 +706,7 @@ static ssize_t prw(int fd, void *buf, size_t n, off_t off, bool write) {
                 max = chunk / 4 > 0x100000 ? chunk / 4 : 0x100000;
                 continue;
             }
-            fprintf(stderr, "[plat] %s of %lu bytes at %llu failed: Windows error %lu\n", write ? "write" : "read",
+            LOG("[plat] %s of %lu bytes at %llu failed: Windows error %lu\n", write ? "write" : "read",
                 (unsigned long)chunk, (unsigned long long)o, (unsigned long)e);
             errno = EIO;
             return done ? (ssize_t)done : -1;
@@ -761,7 +762,7 @@ PlatProc plat_spawn(const char *const argv[], const char *log_path, bool append_
         }
     }
     if (!ok) ok = CreateProcessW(app, wcmd, NULL, NULL, TRUE, CREATE_NO_WINDOW | CREATE_SUSPENDED, NULL, NULL, &si, &pi);
-    if (!ok) fprintf(stderr, "[plat] could not start %s (error %lu)\n", argv[0], GetLastError());
+    if (!ok) LOG("[plat] could not start %s (error %lu)\n", argv[0], GetLastError());
     CloseHandle(log);
     if (!ok) return 0;
     // every child in one job that ends with this process (a compiler's own children too: no leftovers on quit)

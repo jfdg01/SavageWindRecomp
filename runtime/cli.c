@@ -155,7 +155,7 @@ int cli_help(const char *topic) {
     if (topic) {
         const Command *c = find_command(topic);
         if (!c) {
-            fprintf(stderr, "savagewind help: no command %s (savagewind help lists them)\n", topic);
+            LOG_REPLY("savagewind help: no command %s (savagewind help lists them)\n", topic);
             return 2;
         }
         printf("usage: savagewind %s\n\n%s.\n", c->usage, c->summary);
@@ -231,7 +231,7 @@ int cli_completion(const char *shell) {
         printf("complete -c savagewind -n '__fish_seen_subcommand_from setup install build' -F\n");
         return 0;
     }
-    fprintf(stderr, "usage: savagewind completion bash | zsh | fish\n");
+    LOG_REPLY("usage: savagewind completion bash | zsh | fish\n");
     return 2;
 }
 

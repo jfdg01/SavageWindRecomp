@@ -13,6 +13,7 @@
 #define getpid _getpid
 #else
 #include <unistd.h>
+#include "test_log_stub.h"
 #endif
 
 static int g_checks = 0;

@@ -16,6 +16,7 @@ static int create_thread(pthread_t *thread, const pthread_attr_t *attr, void *(*
 }
 #define pthread_create create_thread
 #include "../runtime/ui/file_size_cache.mm"
+#include "test_log_stub.h"
 #undef pthread_create
 
 static std::mutex lock;

@@ -177,8 +177,8 @@ void game_opt_set(int id, int v) {
         }
     }
     if (!file_set(hash_of(id), (uint32_t)v))
-        fprintf(stderr, "[options] %s = %d: in the game's memory only (no option.sav yet: the game writes it)\n",
-                k_opts[id].name, v);
+        LOG("[options] %s = %d: in the game's memory only (no option.sav yet: the game writes it)\n",
+            k_opts[id].name, v);
 }
 
 int game_opt_default(int id) { return id >= 0 && id < GOPT_COUNT ? k_opts[id].def : 0; }

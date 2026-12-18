@@ -586,52 +586,53 @@ static void fatal_claim(void) {
     if (entered) { signal(SIGABRT, SIG_DFL); abort(); }
     entered = 1;
     if (atomic_flag_test_and_set(&reporting)) {
-        fprintf(stderr, "FATAL: another fault on thread %llu while reporting the first one\n",
-                (unsigned long long)(uintptr_t)pthread_self());
+        LOG_CRASH("FATAL: another fault on thread %llu while reporting the first one\n",
+                  (unsigned long long)(uintptr_t)pthread_self());
         for (;;) plat_wait_until_ns(plat_now_ns() + 1000000000ull);
     }
 }
 
 static void fatal_trace(void) __attribute__((noreturn));
 static void fatal_trace(void) {
-    fprintf(stderr, "host backtrace (guest functions are f_<addr>):\n");
-    plat_print_backtrace();
+    LOG_CRASH("host backtrace (guest functions are f_<addr>):\n");
+    plat_print_backtrace(rt_log_crash);
     if (rt_crash_note) rt_crash_note();
     if (rt_setup_crash_note) rt_setup_crash_note();
     Cpu *c = kernel_current_cpu();
     if (c) {
-        fprintf(stderr, "guest: sp=%llx lr=%llx\n", c->sp, c->x[30]);
+        LOG_CRASH("guest: sp=%llx lr=%llx\n", c->sp, c->x[30]);
         for (int i = 0; i < 31; i += 4)
-            fprintf(stderr, "  x%-2d %016llx  x%-2d %016llx  x%-2d %016llx  x%-2d %016llx\n", i, c->x[i], i + 1,
-                    c->x[i + 1], i + 2, c->x[i + 2], i + 3, c->x[i + 3]);
+            LOG_CRASH("  x%-2d %016llx  x%-2d %016llx  x%-2d %016llx  x%-2d %016llx\n", i, c->x[i], i + 1,
+                      c->x[i + 1], i + 2, c->x[i + 2], i + 3, c->x[i + 3]);
         // Who called: the frame records ([fp] the caller's fp, [fp + 8] its return address). And what the registers
         // point at: an object's first word inside the game's modules is its vtable, which names its class. (A crash
         // writing 0x8 after the game's allocator returned NULL, #363, showed only lr.)
-        fprintf(stderr, "guest frames:");
+        char frames[16 * 17 + 1] = "";
+        int nframes = 0;
         uint64_t fp = c->x[29];
         for (int i = 0; i < 16 && fp; i++) {
             uint64_t rec[2];
             if ((fp & 7) || !control_mem_peek(fp, rec, sizeof rec)) break;
-            fprintf(stderr, " %llx", (unsigned long long)rec[1]);
+            nframes += snprintf(frames + nframes, sizeof frames - nframes, " %llx", (unsigned long long)rec[1]);
             if (rec[0] <= fp) break;
             fp = rec[0];
         }
-        fprintf(stderr, "\n");
+        LOG_CRASH("guest frames:%s\n", frames);
         for (int i = 0; i < 31; i++) {
             uint64_t w;
             if ((c->x[i] & 7) || !control_mem_peek(c->x[i], &w, sizeof w) || w < MAIN_BASE || w >= MAIN_BASE + 0x4000000)
                 continue;
-            fprintf(stderr, "  x%d -> %llx\n", i, (unsigned long long)w);
+            LOG_CRASH("  x%d -> %llx\n", i, (unsigned long long)w);
         }
     }
     extern int fs_recent_files(const char **out, int max);  // runtime/services/fs.c
     const char *files[8];
     int nfiles = fs_recent_files(files, 8);
-    if (nfiles) fprintf(stderr, "last RomFS files read (newest last):\n");
-    for (int i = 0; i < nfiles; i++) fprintf(stderr, "  %s\n", files[i]);
+    if (nfiles) LOG_CRASH("last RomFS files read (newest last):\n");
+    for (int i = 0; i < nfiles; i++) LOG_CRASH("  %s\n", files[i]);
     extern const char *fs_damaged_note(void);  // runtime/services/fs.c (a known bad dump's file read just before)
     const char *damaged = fs_damaged_note();
-    if (damaged) fprintf(stderr, "FATAL: %s\n", damaged);  // (the line plat_fatal_notice shows)
+    if (damaged) LOG_CRASH("FATAL: %s\n", damaged);  // (the line plat_fatal_notice shows)
     { extern void gfc_recent_report(void); gfc_recent_report(); }
     plat_fatal_notice();
     // our crash handler also catches SIGABRT: without this abort() re-entered it forever (a 5 GB log)
@@ -646,10 +647,12 @@ void rt_fatal_trace(void) {
 
 void rt_fatal(const char *fmt, ...) {
     fatal_claim();
+    char msg[4096];
     va_list ap;
     va_start(ap, fmt);
-    vfprintf(stderr, fmt, ap);
+    vsnprintf(msg, sizeof msg, fmt, ap);
     va_end(ap);
+    LOG_CRASH("%s", msg);
     fatal_trace();
 }
 
@@ -710,14 +713,14 @@ uint64_t rt_watch_after_write(uint64_t addr, uint64_t value) {
         retired_pages[nretired_nodes++ & 7] = old;
         plat_protect(old, PLAT_PAGE, PLAT_PROT_RW);
     }
-    fprintf(stderr, "[watch] node %llx+%llx\n", (unsigned long long)value, (unsigned long long)len);
+    LOG("[watch] node %llx+%llx\n", (unsigned long long)value, (unsigned long long)len);
     return node_page;
 }
 
 static void *watch_thread(void *a) {
     (void)a;
     int r = plat_protect(watch_page, PLAT_PAGE, PLAT_PROT_NONE);
-    fprintf(stderr, "[watch] page %llx protect -> %d\n", (unsigned long long)watch_page, r);
+    LOG("[watch] page %llx protect -> %d\n", (unsigned long long)watch_page, r);
     if (watch_stepping()) return NULL;
     for (;;) { plat_protect(watch_page, PLAT_PAGE, PLAT_PROT_NONE); usleep(100); }
     return NULL;
@@ -734,7 +737,7 @@ void watch_retarget(uint64_t lo, uint64_t hi) {
     uint64_t old = watch_page;
     g_watch_lo = lo;
     g_watch_hi = hi;
-    fprintf(stderr, "[watch] trap now on %llx+%llx\n", (unsigned long long)lo, (unsigned long long)(hi - lo));
+    LOG("[watch] trap now on %llx+%llx\n", (unsigned long long)lo, (unsigned long long)(hi - lo));
     if (!old) { watch_arm(); return; }
     static int nretired;
     retired_pages[nretired++ & 7] = old;
@@ -764,10 +767,10 @@ bool rt_fault_watch(uint64_t fa, uint64_t pc) {
                 nm = "savagewind";
                 off = pc - (uint64_t)(uintptr_t)&rt_fault_watch;
             }
-            fprintf(stderr, "[watch] %.6f write %s+%#llx by %s%s%llx (thread %x)\n", plat_now_ns() / 1e9,
-                    node ? "node" : "head", (unsigned long long)(fa - (node ? node_lo : g_watch_lo)), nm,
-                    !strcmp(nm, "savagewind") ? " rt_fault_watch+" : "+", (unsigned long long)off,
-                    kernel_current_thread_handle());
+            LOG("[watch] %.6f write %s+%#llx by %s%s%llx (thread %x)\n", plat_now_ns() / 1e9,
+                node ? "node" : "head", (unsigned long long)(fa - (node ? node_lo : g_watch_lo)), nm,
+                !strcmp(nm, "savagewind") ? " rt_fault_watch+" : "+", (unsigned long long)off,
+                kernel_current_thread_handle());
             extern void kernel_log_guest_chain(void);
             kernel_log_guest_chain();
         }
@@ -781,8 +784,8 @@ bool rt_fault_watch(uint64_t fa, uint64_t pc) {
         for (int i = 0; i < nseen; i++) found |= seen[i] == pc;
         if (!found && nseen < 256) {
             seen[nseen++] = pc;
-            fprintf(stderr, "[watch] +%#llx of %llx by %s+%llx\n", (unsigned long long)(fa - g_watch_lo),
-                    (unsigned long long)g_watch_lo, nm, (unsigned long long)off);
+            LOG("[watch] +%#llx of %llx by %s+%llx\n", (unsigned long long)(fa - g_watch_lo),
+                (unsigned long long)g_watch_lo, nm, (unsigned long long)off);
             extern void kernel_log_guest_chain(void);
             kernel_log_guest_chain();  // (the guest calls that led there: lr and frame records)
         }
@@ -795,9 +798,9 @@ void rt_fault_report(const char *what, uint64_t fa, uint64_t pc, uint64_t lr) {
     fatal_claim();
     uint64_t po = 0, lo = 0;
     const char *ps = host_sym(pc, &po), *ls = host_sym(lr, &lo);
-    fprintf(stderr, "\n*** %s accessing %#llx\n    host pc %llx (%s+%llx)\n    host lr %llx (%s)\n", what,
-            (unsigned long long)fa, (unsigned long long)pc, ps ? ps : "?", (unsigned long long)po,
-            (unsigned long long)lr, ls ? ls : "?");
+    LOG_CRASH("\n*** %s accessing %#llx\n    host pc %llx (%s+%llx)\n    host lr %llx (%s)\n", what,
+              (unsigned long long)fa, (unsigned long long)pc, ps ? ps : "?", (unsigned long long)po,
+              (unsigned long long)lr, ls ? ls : "?");
     fatal_trace();
 }
 

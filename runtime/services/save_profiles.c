@@ -1,5 +1,6 @@
 // Save profiles: see save_profiles.h. The comments say where a choice comes from rather than what a line does.
 #include "save_profiles.h"
+#include "../log.h"
 
 #include <ctype.h>
 #include <dirent.h>
@@ -231,7 +232,7 @@ void sp_session_begin(void) {
     sp_active_save_dir(NULL, g_session, sizeof g_session);
     char name[SP_NAME_MAX + 1];
     sp_active(NULL, name, sizeof name);
-    if (!sp_override_active() && !is_default_name(name)) fprintf(stderr, "[saves] profile: %s (%s)\n", name, g_session);
+    if (!sp_override_active() && !is_default_name(name)) LOG("[saves] profile: %s (%s)\n", name, g_session);
 }
 
 const char *sp_session_save_dir(void) {

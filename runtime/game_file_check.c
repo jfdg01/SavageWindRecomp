@@ -1,5 +1,6 @@
 // Game files against a clean dump's sizes and CRC-32s (game_file_check.h)
 #include "game_file_check.h"
+#include "log.h"
 
 #include <dirent.h>
 #include <fcntl.h>
@@ -185,10 +186,10 @@ static GfcResult report(const Files *files, size_t skip, char *path, size_t cap,
         }
         if (each) each(ctx, f->result, rel);
         if (problems++ < 200)  // (a whole mod or another version's files: the count says the rest)
-            fprintf(stderr, "[launcher] game files: %s %s\n", rel, f->result == GFC_EXTRA ? "isn't the game's" :
-                    f->result == GFC_DAMAGED ? "is damaged" : "can't be read");
+            LOG("[launcher] game files: %s %s\n", rel, f->result == GFC_EXTRA ? "isn't the game's" :
+                f->result == GFC_DAMAGED ? "is damaged" : "can't be read");
     }
-    if (problems > 1) fprintf(stderr, "[launcher] game files: %u with a problem\n", problems);
+    if (problems > 1) LOG("[launcher] game files: %u with a problem\n", problems);
     return r;
 }
 
@@ -252,9 +253,9 @@ GfcResult gfc_check(const char *root, const char *version, bool with_dlc, void (
             if (path && cap) snprintf(path, cap, "%s (%u)", SEC_DIR[s], missing);
         }
     }
-    fprintf(stderr, "[launcher] game files checked: %zu files, %llu MB, %s%s\n", files.n,
-            (unsigned long long)(job.total >> 20), r == GFC_OK ? "all the game's own" : "problem: ",
-            r == GFC_OK || !path ? "" : path);
+    LOG("[launcher] game files checked: %zu files, %llu MB, %s%s\n", files.n,
+        (unsigned long long)(job.total >> 20), r == GFC_OK ? "all the game's own" : "problem: ",
+        r == GFC_OK || !path ? "" : path);
     for (int s = 0; s < SECTIONS; s++) free(seen[s]);
     for (size_t i = 0; i < files.n; i++) free(files.f[i].rel);
     free(files.f);

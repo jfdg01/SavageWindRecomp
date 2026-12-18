@@ -16,6 +16,7 @@
 #endif
 
 #include "../runtime/achievements.h"
+#include "test_log_stub.h"
 
 const char *g_save_dir = "save";
 static bool warp;

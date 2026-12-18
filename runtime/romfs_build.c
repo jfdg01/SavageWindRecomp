@@ -4,6 +4,7 @@
 // (the game's RomFS code walks the tables itself), so the order inside them only
 // has to be consistent: directories and files are sorted by name, children before siblings' children.
 #include "romfs_build.h"
+#include "log.h"
 
 #include "platform.h"  // (Windows: POSIX mkdir)
 
@@ -300,8 +301,8 @@ static bool copy_file(const char *src, const char *dst, uint64_t size, uint64_t 
         if (out && fclose(out) != 0) ok = false;
         if (ok && copied != size) ok = false;
         if (!ok && out) {
-            fprintf(stderr, "[romfs] copying %s: %llu of %llu bytes\n", src, (unsigned long long)copied,
-                    (unsigned long long)size);
+            LOG("[romfs] copying %s: %llu of %llu bytes\n", src, (unsigned long long)copied,
+                (unsigned long long)size);
             remove(dst);
         }
         return ok;

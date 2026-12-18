@@ -2,6 +2,7 @@
 // text); the menu language is looked up again each frame, so choosing another text language switches the menus at
 // once (the start screen and the overlay rebuild their fonts when the new language needs other glyphs).
 #include "i18n.h"
+#include "../log.h"
 
 #include <ctype.h>
 #include <stdio.h>
@@ -161,8 +162,8 @@ static void read_pack(const char *ui) {
                 else {
                     std::string en = unescape(line.substr(0, tab)), translated = unescape(line.substr(tab + 1));
                     if (printf_specs(en) != printf_specs(translated)) {
-                        fprintf(stderr, "[i18n] %s:%d: skipped, its %% formats differ from the English text's: %s\n",
-                                path, lines + 1, en.c_str());
+                        LOG("[i18n] %s:%d: skipped, its %% formats differ from the English text's: %s\n",
+                            path, lines + 1, en.c_str());
                         badfmt++;
                     } else {
                         text.push_back(std::move(en));
@@ -174,9 +175,11 @@ static void read_pack(const char *ui) {
             line.clear();
         } while (c != EOF);
         fclose(f);
-        fprintf(stderr, "[i18n] %s: %zu texts%s", path, text.size() / 2, bad ? " (lines without a tab skipped)" : "");
-        if (badfmt) fprintf(stderr, " (%d with other %% formats than the English text skipped)", badfmt);
-        fputc('\n', stderr);
+        if (badfmt)
+            LOG("[i18n] %s: %zu texts%s (%d with other %% formats than the English text skipped)\n", path,
+                text.size() / 2, bad ? " (lines without a tab skipped)" : "", badfmt);
+        else
+            LOG("[i18n] %s: %zu texts%s\n", path, text.size() / 2, bad ? " (lines without a tab skipped)" : "");
         at = packs.find(ui);
     }
     for (size_t i = 0; i + 1 < at->second.size(); i += 2) by_text[at->second[i]] = at->second[i + 1].c_str();

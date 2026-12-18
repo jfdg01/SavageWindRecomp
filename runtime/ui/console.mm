@@ -1,5 +1,6 @@
 // The in-game console (runtime/ui/console.h).
 #include "console.h"
+#include "../log.h"
 
 #include <pthread.h>
 #include <stdio.h>
@@ -50,15 +51,15 @@ static void test_hook(void) {
     snprintf(line, sizeof line, "%.*s", end ? (int)(end - c) : (int)strlen(c), c);
     next++;
     console_print(CON_INPUT, line);
-    fprintf(stderr, "[console] > %s\n", line);
-    if (!control_console_submit(line)) fprintf(stderr, "[console] not accepted: %s\n", line);
+    LOG("[console] > %s\n", line);
+    if (!control_console_submit(line)) LOG("[console] not accepted: %s\n", line);
 }
 
 void console_collect(void) {
     test_hook();
     ControlConsoleResult r;
     while (control_console_poll(&r)) {
-        if (getenv("SAVAGEWIND_CONSOLE_TEST")) fprintf(stderr, "[console] %s%s\n", r.failed ? "(failed) " : "", r.text ? r.text : "");
+        if (getenv("SAVAGEWIND_CONSOLE_TEST")) LOG("[console] %s%s\n", r.failed ? "(failed) " : "", r.text ? r.text : "");
         if (r.text && *r.text) console_print(r.failed ? CON_ERROR : CON_TEXT, r.text);
         else if (r.failed) console_print(CON_ERROR, "Failed");
         if (r.copy) {

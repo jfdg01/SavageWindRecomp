@@ -12,9 +12,9 @@
 #include <time.h>
 
 #include "achievements.h"
+#include "log.h"
 
 #ifdef ACH_STANDALONE  // (tools/test_achievements.sh)
-#define LOG(...) fprintf(stderr, __VA_ARGS__)
 static bool watch_enabled(void) { return ach_enabled(); }
 bool ach_cheats_active(void) { return false; }
 bool ach_paused_by_cheats(void) { return false; }

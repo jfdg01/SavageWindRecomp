@@ -1353,7 +1353,7 @@ static void dispatch_compute(uint32_t gx, uint32_t gy, uint32_t gz) {
     if (!cp) return;
     static int trace = -1;
     if (trace < 0) trace = getenv("SAVAGEWIND_TRACE_CS") != NULL;
-#define CST(x) do { if (trace) { fprintf(stderr, "[cs] %s\n", x); fflush(stderr); } } while (0)
+#define CST(x) do { if (trace) LOG("[cs] %s\n", x); } while (0)
     CST("end_pass");
     end_pass();
     CST("encoder");

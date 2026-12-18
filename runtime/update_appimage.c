@@ -4,6 +4,7 @@
 #define _GNU_SOURCE  // (execvpe)
 #endif
 #include "update_appimage.h"
+#include "log.h"
 #include "platform.h"
 #include "platform/sw_update_key.h"
 #include "update_crypto.h"
@@ -45,7 +46,7 @@ static bool fail(UpdateProblem *p, const char *code, const char *title, const ch
     va_start(a, fmt);
     vsnprintf(p->what, sizeof p->what, fmt, a);
     va_end(a);
-    fprintf(stderr, "[update] PROBLEM %s: %s | %s\n", p->code, p->title, p->what);
+    LOG("[update] PROBLEM %s: %s | %s\n", p->code, p->title, p->what);
     return false;
 }
 
@@ -59,7 +60,7 @@ static void appimage_find(void) {
     if (!a || !*a) return;
     char exe[1100], appdir[1100], real[1100];
     if (!d || !realpath(d, appdir) || !plat_exe_path(exe, sizeof exe) || !uc_path_inside(exe, appdir)) {
-        fprintf(stderr, "[update] APPIMAGE=%s is another program's: this one is not an AppImage release\n", a);
+        LOG("[update] APPIMAGE=%s is another program's: this one is not an AppImage release\n", a);
         return;
     }
     // (the file itself: started through a symbolic link, the update replaces what it points to, not the link)
@@ -232,8 +233,8 @@ static const char *feed_url(void) {
 bool appimage_find_update(const char *work, const char *current, UcRelease *out, bool *available, UpdateProblem *p) {
     UcChannel ch = uc_channel_from_env();
     bool follows_nightly = ch == UC_CHANNEL_NIGHTLY || (ch == UC_CHANNEL_BUILD && uc_version_nightly(current));
-    fprintf(stderr, "[update] this copy: %s (follows %s%s)\n", current, follows_nightly ? "the nightly builds" : "the releases",
-            ch == UC_CHANNEL_BUILD ? "" : ", chosen in Configuration");
+    LOG("[update] this copy: %s (follows %s%s)\n", current, follows_nightly ? "the nightly builds" : "the releases",
+        ch == UC_CHANNEL_BUILD ? "" : ", chosen in Configuration");
     *available = false;
     char body[1100], headers[1100], code_f[1100];
     snprintf(body, sizeof body, "%s/update-feed.json", work);
@@ -255,7 +256,7 @@ bool appimage_find_update(const char *work, const char *current, UcRelease *out,
             int unsig = 0;
             UcPick pick = json ? uc_pick_release_on(json, current, ASSET_SUFFIX, uc_channel_from_env(), out, &unsig) : UC_PICK_BAD_JSON;
             free(json);
-            if (unsig) fprintf(stderr, "[update] %d newer release(s) have no signature: passed over\n", unsig);
+            if (unsig) LOG("[update] %d newer release(s) have no signature: passed over\n", unsig);
             if (pick == UC_PICK_BAD_JSON)
                 fail(p, "bad_response", "GitHub sent an unexpected answer",
                      "The list of releases could not be read. A captive portal (hotel or airport Wi-Fi) can cause this. Try again later.");
@@ -322,7 +323,7 @@ static bool download(const UcRelease *r, const char *part, volatile float *progr
         if (rc == 22) return http_problem(404, "/nonexistent", p);
         bool passing = !rc || rc == 7 || rc == 18 || rc == 28 || rc == 52 || rc == 55 || rc == 56 || rc == -1;
         if (!passing) return curl_problem(rc, p);
-        fprintf(stderr, "[update] download attempt %d stopped (curl %d)\n", attempt, rc);
+        LOG("[update] download attempt %d stopped (curl %d)\n", attempt, rc);
         if (attempt >= 4)
             return fail(p, "download_interrupted", "The download keeps getting cut off",
                         "The connection dropped several times before the download finished. What was downloaded is kept: "
@@ -372,7 +373,7 @@ bool appimage_install(const char *work, const UcRelease *r, volatile float *prog
         if (!from_earlier)
             return fail(p, "corrupt_download", "The download arrived damaged",
                         "The file does not match what GitHub says it should be, so it was deleted and nothing was installed. Try again to download it again.");
-        fprintf(stderr, "[update] what was kept from an earlier download doesn't match the release: downloading it again\n");
+        LOG("[update] what was kept from an earlier download doesn't match the release: downloading it again\n");
         from_earlier = false;
     }
     *progress = 0.85f;
@@ -398,7 +399,7 @@ bool appimage_install(const char *work, const UcRelease *r, volatile float *prog
                     "The download is not signed by the Savage Wind team, so it was deleted and NOT installed. Do not look for "
                     "this file elsewhere. Please report this on the project's GitHub page.");
     }
-    fprintf(stderr, "[update] signature ok, sha256 %s\n", hex);
+    LOG("[update] signature ok, sha256 %s\n", hex);
 
     *progress = 0.9f;
     if (chmod(part, 0755)) {
@@ -407,7 +408,7 @@ bool appimage_install(const char *work, const UcRelease *r, volatile float *prog
     }
     char *const health[] = {part, "--update-health", NULL};
     rc = run(health, NULL, 90, false, NULL, 0, 0, NULL, 0, 0);
-    fprintf(stderr, "[update] health check: exit %d\n", rc);
+    LOG("[update] health check: exit %d\n", rc);
 #ifdef SW_UPDATE_TEST
     if (getenv("SW_UPDATE_TEST_SKIP_HEALTH")) rc = HEALTH_EXIT;
 #endif
@@ -440,7 +441,7 @@ bool appimage_install(const char *work, const UcRelease *r, volatile float *prog
         }
     }
     *progress = 1;
-    fprintf(stderr, "[update] installed %s\n", r->version);
+    LOG("[update] installed %s\n", r->version);
     return true;
 }
 
@@ -482,7 +483,7 @@ void appimage_relaunch(UpdateProblem *p) {
     snprintf(path, sizeof path, "%s", self);
     char **env = child_env(false);
     char *const argv[] = {path, "--config", NULL};
-    fprintf(stderr, "[update] starting the new version\n");
+    LOG("[update] starting the new version\n");
     fflush(NULL);
     if (env) execve(path, argv, env);
     int e = errno;

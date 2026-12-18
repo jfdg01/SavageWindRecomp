@@ -33,6 +33,7 @@
 #include <SDL3/SDL.h>
 
 #include "i18n.h"
+#include "../log.h"
 #include "binding_row_layout.h"
 #include "option_rows.h"
 
@@ -2072,8 +2073,8 @@ bool install(void) {
     uint32_t count = rd32(OPT_COUNT), rows = rd32(OPT_ROWS);
     uint64_t order = rd64(OPT_ORDER);
     if (count != GAME_ENTRIES || !ent || !order || rows == 0 || rows > 32) {
-        fprintf(stderr, "[options] unexpected option table (%u entries, %u rows): Savage Wind's pages left out\n",
-                count, rows);
+        LOG("[options] unexpected option table (%u entries, %u rows): Savage Wind's pages left out\n",
+            count, rows);
         g_installed = 0;
         return false;
     }
@@ -2109,7 +2110,7 @@ bool install(void) {
     g_installed = (uint64_t)(uintptr_t)g_entries.data();
     wr64(OPT_ENTRIES, g_installed);
     wr32(OPT_COUNT, (uint32_t)g_entries.size());
-    fprintf(stderr, "[options] Savage Wind's pages added to the Options screen (%zu entries)\n", g_items.size());
+    LOG("[options] Savage Wind's pages added to the Options screen (%zu entries)\n", g_items.size());
     return true;
 }
 
@@ -2588,7 +2589,7 @@ void quit_poll(void) {
     if (a == 0 || a == 1) {
         wr32(DIALOG_ANSWER, DIALOG_NO_ANSWER);
         g_quit_dialog = 0;
-        fprintf(stderr, "[options] quit: %s\n", a == 1 ? "start screen" : "desktop");
+        LOG("[options] quit: %s\n", a == 1 ? "start screen" : "desktop");
         settings_save();
         if (a == 1) {
             rt_request_reboot(2);  // (RT_REBOOT_TITLE: the start screen)
@@ -2815,7 +2816,7 @@ extern "C" int rt_opt_two_callback(uint64_t screen, uint64_t button, int which) 
             two_call(g_site.opt_two_help, row);
             two_band(row, want);
             if (want != col) two_focus(screen, row, want);
-            if (two_log()) fprintf(stderr, "[row-spike] select row %llx column %d\n", (unsigned long long)row, want);
+            if (two_log()) LOG("[row-spike] select row %llx column %d\n", (unsigned long long)row, want);
         } else if (which == 1) rt_opt_two_row_state(row);
         else if (which == 2) {
             uint32_t action = rd32(screen + 0x36c0);
@@ -2899,7 +2900,7 @@ extern "C" int rt_opt_store(uint64_t row) {
         if (idx < g_shown.size()) g_shown[idx] = off ? x : -1;
         if (!off) it->set(*it, x);
         if (getenv("SAVAGEWIND_LOG_OPTIONS"))  // (tests: when each value is stored)
-            fprintf(stderr, "[options] %s = %d at %.3f s\n", it->title, x, SDL_GetTicksNS() / 1e9);
+            LOG("[options] %s = %d at %.3f s\n", it->title, x, SDL_GetTicksNS() / 1e9);
     }
     if (it->kind != KIND_BUTTON) settings_save();
     // (the sizes offered follow Fullscreen, texts and Upscaler mode's values the upscaler; Colour: the preset sets the
@@ -3014,7 +3015,7 @@ extern "C" int rt_opt_decide(uint64_t row) {
         if (two_ready(row) && g_two_column && !slot_has_pad(it->arg)) return 2;  // (no controller side to bind)
         bind_capture_begin(two_ready(row) ? (g_two_column ? BIND_DEV_PAD : BIND_DEV_KEY) : BIND_DEV_ANY, it->arg);
         cap_slot_was = it->arg;
-        if (two_ready(row) && two_log()) fprintf(stderr, "[row-spike] capture slot %d device %s\n", it->arg,
+        if (two_ready(row) && two_log()) LOG("[row-spike] capture slot %d device %s\n", it->arg,
                                    g_two_column ? "pad" : "key");
         g_cap_row = row;
         g_dirty.push_back(row);
@@ -3079,7 +3080,7 @@ extern "C" uint64_t rt_opt_tick(uint64_t screen) {
     if (const Item *it = item_of_row(r); it && it->kind != KIND_BUTTON) rt_opt_read(r);
     if (getenv("SAVAGEWIND_LOG_OPTIONS")) {
         const Item *it = item_of_row(r);
-        fprintf(stderr, "[options] redraw %s value %u (%zu left)\n", it ? it->title : "?", rd32(r + 0x58), g_dirty.size());
+        LOG("[options] redraw %s value %u (%zu left)\n", it ? it->title : "?", rd32(r + 0x58), g_dirty.size());
     }
     return r;
 }
@@ -3139,15 +3140,15 @@ extern "C" void rt_title_menu_prepare(void) {
         if (g_ndlc_lists < 8) g_dlc_lists[g_ndlc_lists++] = p;
         n++;
     }
-    fprintf(stderr, "[options] title menu: Downloadable Content left out of %d button lists\n", n);
+    LOG("[options] title menu: Downloadable Content left out of %d button lists\n", n);
 }
 
 extern "C" void rt_title_menu_dlc(void) {
     if (g_dlc_button) return;
     g_dlc_button = true;
     for (int i = 0; i < g_ndlc_lists; i++) wr32(g_dlc_lists[i], rd32(g_dlc_lists[i]) + 1);
-    fprintf(stderr, "[options] title menu: Downloadable Content back in %d button lists (add-on content mounted)\n",
-            g_ndlc_lists);
+    LOG("[options] title menu: Downloadable Content back in %d button lists (add-on content mounted)\n",
+        g_ndlc_lists);
 }
 
 static void title_hide_dlc(uint64_t menu) {
@@ -3257,7 +3258,7 @@ void title_ach_button(uint64_t menu) {
                          nm && pane_shown(nm) ? "" : " hidden", nm ? rdf(nm - 0x84) : 0.f, nm ? rdf(nm - 0x2c) : 0.f);  // i18n-skip
                 line += one;
             }
-            fprintf(stderr, "[options] title menu buttons:%s\n", line.c_str());
+            LOG("[options] title menu buttons:%s\n", line.c_str());
         }
     }
     if (!ach || !options) return;
@@ -3367,7 +3368,7 @@ extern "C" uint32_t rt_pause_button(uint32_t id) {
     // nothing there (its switch takes 0x4d..0x53). old_ui: the screen as before.
     if (!old_ui() && (id == PAUSE_OPTIONS_BUTTON || id == PAUSE_ACH_BUTTON)) {
         menu_open_page(id == PAUSE_OPTIONS_BUTTON ? 14 : 13);
-        fprintf(stderr, "[options] pause menu %s: Savage Wind's menu\n", id == PAUSE_OPTIONS_BUTTON ? "Options" : "Achievements");
+        LOG("[options] pause menu %s: Savage Wind's menu\n", id == PAUSE_OPTIONS_BUTTON ? "Options" : "Achievements");
         return 0;
     }
     if (id != PAUSE_ACH_BUTTON) return id;
@@ -3393,7 +3394,7 @@ extern "C" int rt_pause_msg(uint64_t label, uint64_t out) {
     if (strncmp(l, "Pa_Save_00-", 11)) return 0;
     static int log = -1;
     if (log < 0) log = getenv("SAVAGEWIND_LOG_PAUSE_MSG") && strcmp(getenv("SAVAGEWIND_LOG_PAUSE_MSG"), "0");
-    if (log) fprintf(stderr, "[options] pause message %s\n", l);
+    if (log) LOG("[options] pause message %s\n", l);
     return 0;
 }
 
@@ -3570,7 +3571,7 @@ extern "C" bool rt_korok_message(uint64_t file, uint64_t label, uint64_t out) {
     if (!path || !key) return false;
     if (!strcmp(path, "LayoutMsg/MainScreen_00") && !strcmp(key, "0030")) {
         put_text(MSG_KOROK_NEARBY, tr("Korok Nearby"), out);
-        fprintf(stderr, "[korok-sensor] Korok notification shown\n");
+        LOG("[korok-sensor] Korok notification shown\n");
         return true;
     }
     if (!strcmp(path, "LayoutMsg/AppSystemWindowNoBtn_00") && !strcmp(key, "0001")) {

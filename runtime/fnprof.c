@@ -39,10 +39,10 @@ static void bt_check(uint64_t a, uint64_t lr, uint64_t x0) {
             uint64_t vt = x0 >= 0x7000000000ull && x0 < 0x7800000000ull ? *(uint64_t *)(uintptr_t)x0 : 0;
             uint64_t v100 = vt >= 0x7000000000ull && vt < 0x7800000000ull ? *(uint64_t *)(uintptr_t)(vt + 0x100) : 0;
             uint64_t p8 = x0 >= 0x7000000000ull && x0 < 0x7800000000ull ? *(uint64_t *)(uintptr_t)(x0 + 8) : 0;
-            fprintf(stderr, "[fnprof-bt] %llx entered from guest lr %llx x0 %llx (vtable %llx, +0x100 %llx, [x0+8] %llx):\n",
-                    (unsigned long long)a, (unsigned long long)lr, (unsigned long long)x0, (unsigned long long)vt,
-                    (unsigned long long)v100, (unsigned long long)p8);
-            plat_print_backtrace();  // (execinfo is macOS / glibc only)
+            LOG("[fnprof-bt] %llx entered from guest lr %llx x0 %llx (vtable %llx, +0x100 %llx, [x0+8] %llx):\n",
+                (unsigned long long)a, (unsigned long long)lr, (unsigned long long)x0, (unsigned long long)vt,
+                (unsigned long long)v100, (unsigned long long)p8);
+            plat_print_backtrace(rt_log);  // (execinfo is macOS / glibc only)
         }
 }
 
@@ -87,7 +87,7 @@ static void args_check(uint64_t a, uint64_t lr) {
                 if (len >= 4 && (len == 64 || !s[len]) && n < (int)sizeof line - 80)
                     n += snprintf(line + n, sizeof line - n, "=\"%.*s\"", len, s);
             }
-            fprintf(stderr, "%s]\n", line);
+            LOG("%s]\n", line);
         }
 }
 

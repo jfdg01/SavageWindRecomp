@@ -254,6 +254,8 @@ static void lm_logger(Service *s, IpcReq *req, IpcResp *resp) {
         }
         p += len;
     }
+    if (n >= (int)sizeof line) n = sizeof line - 1;
+    while (n && line[n - 1] == '\n') line[--n] = 0;
     if (n) LOG("[lm] %s\n", line);
 }
 

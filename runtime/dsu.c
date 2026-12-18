@@ -2,6 +2,7 @@
 // Axis cross-check: kmicki/SteamDeckGyroDSU (MIT), cemuhookadapter.cpp / sdhidframe.h,
 // and SDL's HIDAPI Steam Deck driver (zlib). This is an independent implementation.
 #include "dsu.h"
+#include "log.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -103,7 +104,7 @@ static void forget(DsuClient *c) {
 
 void dsu_expire(DsuClient *c, uint64_t now) {
     if (c->have_sequence && now - c->received >= DSU_TIMEOUT_NS) {
-        fprintf(stderr, "[dsu] disconnected: motion timeout; retrying\n");
+        LOG("[dsu] disconnected: motion timeout; retrying\n");
         forget(c);
         c->retry = 0;
     }
@@ -118,7 +119,7 @@ bool dsu_accept(DsuClient *c, const DsuPacket *p, uint64_t now) {
     }
     double an = p->acc[0]*p->acc[0] + p->acc[1]*p->acc[1] + p->acc[2]*p->acc[2];
     if (an < 0.01) return false;  // uninitialized/all-zero motion is not a usable sensor
-    if (!c->fresh) fprintf(stderr, "[dsu] connected: slot %d, server %08x\n", c->slot, c->server);
+    if (!c->fresh) LOG("[dsu] connected: slot %d, server %08x\n", c->slot, c->server);
     c->fresh = c->have_sequence = true;
     c->sequence = p->sequence, c->timestamp = p->timestamp, c->received = now;
     return true;
@@ -153,10 +154,10 @@ bool dsu_init(DsuClient *c, const char *endpoint, uint32_t client) {
     }
     if (!ipv4(host, &c->address)) goto bad;
     c->enabled = true;
-    fprintf(stderr, "[dsu] enabled: %s:%u (nonblocking)\n", host, c->port);
+    LOG("[dsu] enabled: %s:%u (nonblocking)\n", host, c->port);
     return true;
 bad:
-    fprintf(stderr, "[dsu] invalid SAVAGEWIND_DSU_ENDPOINT; use numeric IPv4:port\n");
+    LOG("[dsu] invalid SAVAGEWIND_DSU_ENDPOINT; use numeric IPv4:port\n");
     return false;
 }
 
@@ -261,7 +262,7 @@ void dsu_poll(DsuClient *c, uint64_t now, DsuSampleFn sample, void *user) {
         DsuPacket p;
         if ((size_t)n > sizeof data || !dsu_decode(data, n, &p)) {
             if (!c->invalid_log || now >= c->invalid_log) {
-                fprintf(stderr, "[dsu] invalid packet ignored (header/length/CRC/motion)\n");
+                LOG("[dsu] invalid packet ignored (header/length/CRC/motion)\n");
                 c->invalid_log = now + 5000000000ull;
             }
             continue;

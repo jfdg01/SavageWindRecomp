@@ -14,6 +14,7 @@
 #endif
 
 #include "game_files.h"
+#include "log.h"
 #include "imageload.h"
 #include "paths.h"
 #include "platform.h"
@@ -72,7 +73,7 @@ static bool writable(const char *dir) {
 }
 
 static void fail(const char *msg) {
-    fprintf(stderr, "%s\n", msg);
+    LOG_CRASH("%s\n", msg);
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Savage Wind", msg, NULL);
     exit(1);
 }
@@ -138,7 +139,7 @@ void rt_paths_init(void) {
         fail(msg);
     }
     if (!getcwd(g_root, sizeof g_root)) snprintf(g_root, sizeof g_root, "%s", root);
-    fprintf(stderr, "[paths] data: %s\n", g_root);
+    LOG("[paths] data: %s\n", g_root);
 }
 
 const char *rt_data_root(void) { return g_root; }
@@ -351,7 +352,7 @@ void rt_game_links_update(void) {
         // (it must lead there: no junction does to a network disk. stat would say yes to a broken one.)
         if (link_make(want, p) && rt_real_path(p, was, sizeof was)) continue;
         link_drop(p);
-        fprintf(stderr, "[paths] no link from %s to %s: SWMM+ and older versions won't find the game files there\n", p, want);
+        LOG("[paths] no link from %s to %s: SWMM+ and older versions won't find the game files there\n", p, want);
     }
 }
 
@@ -380,14 +381,14 @@ bool rt_remove_game_file(const char *game_dir, const char *name) {
     bool known = false;
     for (size_t i = 0; i < sizeof GAME_FILES / sizeof *GAME_FILES; i++) known |= !strcmp(name, GAME_FILES[i]);
     if (!known || !game_dir_ok(game_dir)) {
-        fprintf(stderr, "[paths] refusing to delete %s/%s (not app-created game files in the data root)\n", game_dir, name);
+        LOG("[paths] refusing to delete %s/%s (not app-created game files in the data root)\n", game_dir, name);
         return false;
     }
     char p[1100];
     snprintf(p, sizeof p, "%s" SEP "%s", game_dir, name);
     if (!exists(p) && !is_link(p)) return true;
     if (is_link(p)) {
-        fprintf(stderr, "[paths] refusing to delete %s (a link)\n", p);
+        LOG("[paths] refusing to delete %s (a link)\n", p);
         return false;
     }
     return is_dir(p) ? plat_remove_tree(p) : remove(p) == 0;  // (plat_remove_tree doesn't follow links inside)
@@ -397,7 +398,7 @@ bool rt_is_link(const char *p) { return is_link(p); }
 
 bool rt_remove_game_files(const char *game_dir) {
     if (!game_dir_ok(game_dir)) {
-        fprintf(stderr, "[paths] refusing to delete game files in %s (not <data root>/extracted)\n", game_dir);
+        LOG("[paths] refusing to delete game files in %s (not <data root>/extracted)\n", game_dir);
         return false;
     }
     bool ok = true, in_use = !strcmp(game_dir, g_game_dir), place = is_place(game_dir);

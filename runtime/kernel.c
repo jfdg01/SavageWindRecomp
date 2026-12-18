@@ -1030,7 +1030,7 @@ static uint32_t svc_wait_synchronization(uint64_t handles_ptr, int32_t count, in
                 shown++;
                 LOG("[vsync-bt] wait on vsync (%d handles, timeout %lld) lr %llx:\n", count, (long long)timeout,
                     (unsigned long long)(t ? t->cpu.x[30] : 0));
-                plat_print_backtrace();
+                plat_print_backtrace(rt_log);
             }
     }
     for (;;) {
@@ -1074,8 +1074,8 @@ out:
 
 // ------------------------------------------------------------------ debug output
 static void debug_string(uint64_t p, uint64_t len) {
-    fprintf(stderr, "[guest] %.*s", (int)len, (const char *)(uintptr_t)p);
-    if (len && ((const char *)(uintptr_t)p)[len - 1] != '\n') fputc('\n', stderr);
+    const char *s = (const char *)(uintptr_t)p;
+    LOG("[guest] %.*s%s", (int)len, s, len && s[len - 1] != '\n' ? "\n" : "");
 }
 
 // ------------------------------------------------------------------ SVC dispatch
@@ -1508,16 +1508,17 @@ static bool guest_mapped(uint64_t a, uint64_t n) {
 void kernel_log_guest_chain(void) {
     KThread *t = t_cur;
     if (!t) return;
-    fprintf(stderr, "[watch]   guest lr %llx chain", (unsigned long long)t->cpu.x[30]);
+    char chain[10 * 17 + 1] = "";
+    int n = 0;
     uint64_t fp = t->cpu.x[29];
     for (int i = 0; i < 10 && fp && !(fp & 7) && guest_mapped(fp, 16); i++) {
         const uint64_t *rec = (const uint64_t *)(uintptr_t)fp;
         if (!rec[1]) break;
-        fprintf(stderr, " %llx", (unsigned long long)rec[1]);
+        n += snprintf(chain + n, sizeof chain - n, " %llx", (unsigned long long)rec[1]);
         if (rec[0] <= fp) break;
         fp = rec[0];
     }
-    fprintf(stderr, "\n");
+    LOG("[watch]   guest lr %llx chain%s\n", (unsigned long long)t->cpu.x[30], chain);
 }
 
 static void dump_threads_locked(void);

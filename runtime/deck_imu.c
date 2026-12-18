@@ -3,6 +3,7 @@
 // of its hidraw node, 250 times a second, motion included; Steam keeps reading it too. Report layout and scale cross-
 // checked with SDL's HIDAPI Steam Deck driver (zlib) and kmicki/SteamDeckGyroDSU (MIT); an independent implementation.
 #include "deck_imu.h"
+#include "log.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -93,7 +94,7 @@ static int open_deck(char *name, size_t size, bool *writable) {
         *writable = fd >= 0;
         if (fd < 0) fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
         if (fd >= 0) snprintf(name, size, "%s", path);
-        else fprintf(stderr, "[motion] Steam Deck: cannot open %s: %s\n", path, strerror(errno));
+        else LOG("[motion] Steam Deck: cannot open %s: %s\n", path, strerror(errno));
     }
     closedir(dir);
     return fd;
@@ -114,15 +115,15 @@ static void ask_motion(DeckImu *d, uint64_t now) {
                      48 /* SETTING_IMU_MODE */, 0x18 /* SEND_RAW_ACCEL | SEND_RAW_GYRO */, 0};
     if (ioctl(d->fd, HIDIOCSFEATURE(sizeof b), b) < 0) {
         if (!d->ask_failed)
-            fprintf(stderr, "[motion] Steam Deck: the motion sensors are off and switching them on failed (%s)\n",
-                    strerror(errno));
+            LOG("[motion] Steam Deck: the motion sensors are off and switching them on failed (%s)\n",
+                strerror(errno));
         d->ask_failed = true;
         return;
     }
     d->asks++;
     if (!(d->asks & (d->asks - 1)))  // (the 1st, 2nd, 4th, 8th...: Steam turns them off at every layout switch)
-        fprintf(stderr, "[motion] Steam Deck: Steam Input's layout turned the motion sensors off; switched back on "
-                "(%u time%s; SAVAGEWIND_DECK_IMU_KEEP=0: leave them off)\n", d->asks, d->asks == 1 ? "" : "s");
+        LOG("[motion] Steam Deck: Steam Input's layout turned the motion sensors off; switched back on "
+            "(%u time%s; SAVAGEWIND_DECK_IMU_KEEP=0: leave them off)\n", d->asks, d->asks == 1 ? "" : "s");
 }
 #endif
 
@@ -134,13 +135,13 @@ void deck_imu_poll(DeckImu *d, uint64_t now, DsuSampleFn sample, void *user) {
         char name[64];
         d->fd = open_deck(name, sizeof name, &d->writable);
         if (d->fd < 0) {
-            if (!d->failed) fprintf(stderr, "[motion] Steam Deck: no controller HID node to read its gyroscope from\n");
+            if (!d->failed) LOG("[motion] Steam Deck: no controller HID node to read its gyroscope from\n");
             d->failed = true;
             return;
         }
         d->failed = false;
-        fprintf(stderr, "[motion] Steam Deck: gyroscope and accelerometer read from %s (Steam Input's gamepad has none)%s\n",
-                name, d->writable ? "" : "; read only: when Steam turns them off they stay off");
+        LOG("[motion] Steam Deck: gyroscope and accelerometer read from %s (Steam Input's gamepad has none)%s\n",
+            name, d->writable ? "" : "; read only: when Steam turns them off they stay off");
     }
     if (d->fresh && now - d->received >= DSU_TIMEOUT_NS) d->fresh = d->have_num = false;
     // Bounded work: a frame's worth of reports and some (8 a frame at 30 fps).
@@ -149,7 +150,7 @@ void deck_imu_poll(DeckImu *d, uint64_t now, DsuSampleFn sample, void *user) {
         ssize_t n = read(d->fd, p, sizeof p);
         if (n < 0) {
             if (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) {
-                fprintf(stderr, "[motion] Steam Deck: reading the controller failed (%s); trying again\n", strerror(errno));
+                LOG("[motion] Steam Deck: reading the controller failed (%s); trying again\n", strerror(errno));
                 deck_imu_close(d);
             }
             break;

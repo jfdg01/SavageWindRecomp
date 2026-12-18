@@ -1,4 +1,5 @@
 #include "file_size_cache.h"
+#include "../log.h"
 #include "game_file_size.h"
 #include <stdio.h>
 
@@ -42,7 +43,7 @@ FileSizeCache::Value FileSizeCache::get() {
             int error = pthread_create(&thread_, NULL, run, this);
             if (error) {
                 value_.state = State::Unavailable;
-                fprintf(stderr, "[launcher] size worker could not start (%d)\n", error);
+                LOG("[launcher] size worker could not start (%d)\n", error);
             } else started_ = true;
         }
         if (started_) { queued_ = true; pthread_cond_signal(&changed_); }
@@ -71,7 +72,7 @@ void *FileSizeCache::run(void *data) {
         pthread_mutex_lock(&cache->lock_);
         if (!cancelled(&attempt) && !cache->stopping_) {
             cache->value_ = {result.complete && !result.cancelled ? State::Ready : State::Unavailable, result.bytes};
-            if (!result.complete && !result.cancelled) fprintf(stderr, "[launcher] game-file size is incomplete; no total shown\n");
+            if (!result.complete && !result.cancelled) LOG("[launcher] game-file size is incomplete; no total shown\n");
         }
     }
     pthread_mutex_unlock(&cache->lock_);

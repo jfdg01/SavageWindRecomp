@@ -2,6 +2,7 @@
 // ever deleted from, and the game code library stays in the data root.
 // usage: test_game_dir (in an empty folder, or in the build folder: it makes and removes test-game-dir/)
 #include "../runtime/paths.c"
+#include "test_log_stub.h"
 
 #include <assert.h>
 bool plat_exe_path(char *out, size_t n) { snprintf(out, n, "%s", "test"); return true; }

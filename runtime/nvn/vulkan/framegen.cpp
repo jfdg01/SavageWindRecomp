@@ -23,8 +23,7 @@
 #include <ffx_shader_blobs.h>
 
 #include "framegen.h"
-
-#define LOG(...) fprintf(stderr, __VA_ARGS__)
+#include "../../log.h"
 
 // ---- the shaders: tools/ffx_shaders.py's blobs (wave32, 32-bit floats; frame interpolation for low-resolution
 // motion vectors without jitter, both depth directions; the FSR 3 upscaler of vulkan/fsr3.cpp) in place of the SDK's

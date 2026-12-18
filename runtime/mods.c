@@ -1,4 +1,5 @@
 #include "mods.h"
+#include "log.h"
 
 #include <ctype.h>
 #include <dirent.h>
@@ -1108,10 +1109,10 @@ static int mod_log_list_file(const char *dir) {
             continue;
         }
         lines++;
-        fprintf(stderr, "[mods]     %.*s\n", (int)mod_utf8_trim_cap(s, MOD_LIST_LINE), s);
+        LOG("[mods]     %.*s\n", (int)mod_utf8_trim_cap(s, MOD_LIST_LINE), s);
     }
     fclose(f);
-    if (skipped) fprintf(stderr, "[mods]     (%d more lines)\n", skipped);
+    if (skipped) LOG("[mods]     (%d more lines)\n", skipped);
     return mods;
 }
 
@@ -1139,9 +1140,9 @@ static void mod_log_folder(const char *dir) {
         }
         closedir(d);
     }
-    fprintf(stderr, "[mods]     no " MOD_LIST_FILE " (no list of the mods in it): %d file%s, %.1f MB%s%s%s\n",
-            count.file_count, count.file_count == 1 ? "" : "s", count.total_bytes / 1048576.0, n ? "; folders " : "", tops,
-            more ? ", ..." : "");
+    LOG("[mods]     no " MOD_LIST_FILE " (no list of the mods in it): %d file%s, %.1f MB%s%s%s\n",
+        count.file_count, count.file_count == 1 ? "" : "s", count.total_bytes / 1048576.0, n ? "; folders " : "", tops,
+        more ? ", ..." : "");
 }
 
 void mods_session_begin(const char *root) {
@@ -1175,12 +1176,12 @@ void mods_session_begin(const char *root) {
     }
 
     if (!g_mod_layer_count) {
-        fprintf(stderr, "[mods] none (no SAVAGEWIND_ROMFS_OVERLAY, no mod turned on in the Mods tab)\n");
+        LOG("[mods] none (no SAVAGEWIND_ROMFS_OVERLAY, no mod turned on in the Mods tab)\n");
     } else {
-        fprintf(stderr, "[mods] active overlay layers (%d), highest priority first:\n", g_mod_layer_count);
+        LOG("[mods] active overlay layers (%d), highest priority first:\n", g_mod_layer_count);
         int layer = 0, mods = 0;
         if (has_env) {
-            fprintf(stderr, "[mods]   #%d SAVAGEWIND_ROMFS_OVERLAY (%s)\n", ++layer, env_dir);
+            LOG("[mods]   #%d SAVAGEWIND_ROMFS_OVERLAY (%s)\n", ++layer, env_dir);
             int listed = mod_log_list_file(env_dir);
             if (listed < 0) mod_log_folder(env_dir);
             mods += listed < 0 ? 1 : listed;
@@ -1188,12 +1189,12 @@ void mods_session_begin(const char *root) {
         for (int i = 0; scanned && i < list.count; i++) {
             const ModEntry *e = &list.items[i];
             if (!e->enabled) continue;
-            fprintf(stderr, "[mods]   #%d %s%s%s (%s: %d file%s, %.1f MB)\n", ++layer, e->name, e->version[0] ? " " : "",
-                    e->version, e->rel_dir, e->file_count, e->file_count == 1 ? "" : "s", e->total_bytes / 1048576.0);
+            LOG("[mods]   #%d %s%s%s (%s: %d file%s, %.1f MB)\n", ++layer, e->name, e->version[0] ? " " : "",
+                e->version, e->rel_dir, e->file_count, e->file_count == 1 ? "" : "s", e->total_bytes / 1048576.0);
             mods++;
         }
-        fprintf(stderr, "[mods] %d mod%s loaded: try a problem without them first (docs/FAQ.md)\n", mods,
-                mods == 1 ? "" : "s");
+        LOG("[mods] %d mod%s loaded: try a problem without them first (docs/FAQ.md)\n", mods,
+            mods == 1 ? "" : "s");
         g_mod_session_mods = mods;
     }
     if (scanned) mods_list_free(&list);

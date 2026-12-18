@@ -3,6 +3,7 @@
 #define _GNU_SOURCE
 #endif
 #include "steam_shortcuts.h"
+#include "log.h"
 
 #include <ctype.h>
 #ifndef _WIN32
@@ -499,7 +500,7 @@ static bool write_all(char roots[][1100], int nroots, const SteamEntry *e, int n
                 snprintf(why, ws, "Steam's list of shortcuts was left as it was: %s (%s)", w2, file);
                 return false;
             }
-            fprintf(stderr, "[steam] %s: Savage Wind entries written\n", file);
+            LOG("[steam] %s: Savage Wind entries written\n", file);
             ++*users;
         }
         closedir(d);
@@ -538,7 +539,7 @@ bool steam_add_savage_wind(char *msg, size_t ms) {
     bool test = getenv("SAVAGEWIND_STEAM_ROOT") != NULL;  // (a copy: the real Steam is left alone)
     bool was_running = steam_running();
     if (was_running) {
-        fprintf(stderr, "[steam] closing Steam\n");
+        LOG("[steam] closing Steam\n");
         for (int r = 0; !test && r < nroots; r++) run_steam(roots[r], "-shutdown", true);
         if (test) unsetenv_running();
         time_t t0 = time(NULL);
