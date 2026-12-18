@@ -12,8 +12,6 @@ Las issues y las specs de este repo viven en GitHub Issues de `jfdg01/SavageWind
 - **Poner o quitar etiquetas**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`
 - **Cerrar**: `gh issue close <number> --comment "..."`
 
-Cada clon corre `gh repo set-default jfdg01/SavageWindRecomp` antes de su primer comando de `gh`, y lo comprueba con `gh repo set-default --view`. Con el remoto `upstream` y sin repo por defecto, `gh` lee las issues de upstream sin avisar: el mismo número es otra issue.
-
 ## Las pull requests como entrada de triage
 
 **PRs as a request surface: no.** _(`yes` si este repo trata las PRs externas como peticiones; `/triage` lee este flag.)_
