@@ -9,8 +9,9 @@ import sys
 import time
 
 try:
-    from . import load_measure as lm, perf_routes, swctl
+    from . import load_analysis as la, load_measure as lm, perf_routes, swctl
 except ImportError:
+    import load_analysis as la
     import load_measure as lm
     import perf_routes
     import swctl
@@ -56,7 +57,7 @@ def capture(args, exe, out):
     finally:
         perf_routes.stop_game(game, proc, log)
         shutil.rmtree(os.path.join(out, 'save'), ignore_errors=True)
-    path = os.path.join(out, 'carga.swprof')
+    path = os.path.join(out, la.CAPTURE)
     shutil.move(written_capture(lm.read_log(out)), path)
     return path
 
@@ -93,6 +94,9 @@ def main(argv=None):
         f.write('# Traza de carga\n\n' + ''.join('- {}: {}\n'.format(k, v) for k, v in facts))
     with open(os.path.join(out, 'informe.txt'), 'w', encoding='utf-8') as f:
         subprocess.run([sys.executable, os.path.join(lm.ROOT, 'tools', 'swprof.py'), path, '--exe', exe], stdout=f, check=True)
+    shutil.copy(exe, os.path.join(out, la.EXE))
+    with open(os.path.join(out, 'analisis.txt'), 'w', encoding='utf-8') as f:
+        f.write(la.report(la.analyse(out)))
     print(out)
 
 
