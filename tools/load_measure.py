@@ -27,6 +27,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 INI = os.path.join(ROOT, 'tools', 'load_measure.ini')
 GAME_FILES = os.path.join(ROOT, 'extracted')
 SAVE = os.path.join(ROOT, 'build', 'load-save', 'save_0')
+CACHE = os.path.join(ROOT, 'build', 'load-cache')
 SAVE_URL = 'https://github.com/Torphedo/BOTW-CompletedSaveFile/releases/download/1.0/Switch-100.zip'
 SAVE_ZIP_SHA256 = 'ea56c064c2674cc926e2273eca2f4ba3c1df143f4dba6af993444168ff25b020'
 SAVE_SLOT = '3'
@@ -282,13 +283,13 @@ def boot(args, exe, mode, run_dir):
     check_machine(perf_routes.others(ROOT), 0)
     env = {k: v for k, v in os.environ.items() if not k.startswith('SAVAGEWIND_')}
     env.update(SAVAGEWIND_NO_LAUNCHER='1', SAVAGEWIND_SAVE_DIR=copy_save(run_dir), SAVAGEWIND_LOG_TIME='1',
-               SAVAGEWIND_SETTINGS=write_ini(run_dir, args.set), SAVAGEWIND_CONTROL=str(args.port),
+               SAVAGEWIND_SETTINGS=write_ini(run_dir, args.set), SAVAGEWIND_CONTROL=str(args.port), SAVAGEWIND_CACHE_DIR=CACHE,
                SAVAGEWIND_SCRIPT_CLOCK='1', SAVAGEWIND_INPUT=perf_routes.CONTINUE)
     if mode == 'cold':
         drop_game_files()
     t0, busy0, own0 = time.monotonic(), cpu_seconds(), cpu_seconds(os.getpid())
     log = open(os.path.join(run_dir, 'log.txt'), 'wb')
-    proc = subprocess.Popen([exe, 'extracted'], cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT,
+    proc = subprocess.Popen([exe, 'extracted', '--no-launch-flags'], cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT,
                             start_new_session=True)
     perf_routes.MY_SESSIONS.add(proc.pid)
     game = None
