@@ -284,7 +284,7 @@ def boot(args, exe, mode, run_dir):
     env = {k: v for k, v in os.environ.items() if not k.startswith('SAVAGEWIND_')}
     env.update(SAVAGEWIND_NO_LAUNCHER='1', SAVAGEWIND_SAVE_DIR=copy_save(run_dir), SAVAGEWIND_LOG_TIME='1',
                SAVAGEWIND_SETTINGS=write_ini(run_dir, args.set), SAVAGEWIND_CONTROL=str(args.port), SAVAGEWIND_CACHE_DIR=CACHE,
-               SAVAGEWIND_SCRIPT_CLOCK='1', SAVAGEWIND_INPUT=perf_routes.CONTINUE)
+               SAVAGEWIND_MEASURE=run_dir, SAVAGEWIND_SCRIPT_CLOCK='1', SAVAGEWIND_INPUT=perf_routes.CONTINUE)
     if mode == 'cold':
         drop_game_files()
     t0, busy0, own0 = time.monotonic(), cpu_seconds(), cpu_seconds(os.getpid())
@@ -343,6 +343,8 @@ def run(args):
     save = prepare_save()
     out = args.out or os.path.join(ROOT, 'build', 'loads', datetime.datetime.now().strftime('%Y%m%d-%H%M%S'))
     os.makedirs(out)
+    with open(os.path.join(out, 'measure.pid'), 'w') as f:
+        f.write('{}\n'.format(os.getpid()))
     discards, rows = [], []
     for name, exe in versions.items():
         print('Lleno la caché de shaders con', name, flush=True)
