@@ -81,12 +81,16 @@ int main(void) {
     LOG("over the cap\n");
     LOG("after the cap\n");
     s = taken();
-    expect(matches("^\\[log\\] this log reached 256 MB", s) && !strstr(s, "cap\n"), "the cap stops lines of log", s);
+    snprintf(pat, sizeof pat, "^%s\\[log\\] this log reached 256 MB", timed ? stamp : "");
+    expect(matches(pat, s) && !strstr(s, "cap\n"), "the cap stops lines of log, with a notice that has the time", s);
 
+    rt_log_bytes = 0;
+    LOG("open ");
+    rt_log_bytes = RT_LOG_CAP;
     LOG_CRASH("crash line\n");
     LOG_CRASH("second line\n");
     s = taken();
-    snprintf(pat, sizeof pat, "^%scrash report\ncrash line\nsecond line\n$", stamp);
+    snprintf(pat, sizeof pat, "^%sopen \n%scrash report\ncrash line\nsecond line\n$", timed ? stamp : "", stamp);
     expect(matches(pat, s), "a crash report starts with the time and thread, and passes the full log", s);
 
     if (fails) return 1;

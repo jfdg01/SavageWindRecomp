@@ -62,9 +62,19 @@ void rt_log(const char *fmt, ...) {
     uint64_t before = __atomic_fetch_add(&rt_log_bytes, (uint64_t)n, __ATOMIC_RELAXED);
     if (before >= RT_LOG_CAP) return;
     if (before + (uint64_t)n >= RT_LOG_CAP) {
-        fprintf(stderr, "[log] this log reached %llu MB: later lines are left out until the next start, crash reports "
-                        "still come through\n", (unsigned long long)(RT_LOG_CAP >> 20));
-        return;
+        msg = buf + LOG_STAMP;
+        n = snprintf(msg, LOG_LINE - LOG_STAMP, "[log] this log reached %llu MB: later lines are left out until the "
+                     "next start, crash reports still come through\n", (unsigned long long)(RT_LOG_CAP >> 20));
+        if (log_time) {
+            int p = log_stamp(msg);
+            msg -= p;
+            n += p;
+        }
+        if (mid) {
+            *--msg = '\n';
+            n++;
+        }
+        log_midline = false;
     }
     fwrite(msg, 1, (size_t)n, stderr);
 }
@@ -74,6 +84,11 @@ void rt_log_crash(const char *fmt, ...) {
     if (!__atomic_exchange_n(&log_crash_begun, 1, __ATOMIC_ACQ_REL)) {
         int p = log_stamp(msg);
         memcpy(msg, "crash report\n", 14);
+        if (log_midline) {
+            msg[-p - 1] = '\n';
+            p++;
+            log_midline = false;
+        }
         fwrite(msg - p, 1, (size_t)p + 13, stderr);
     }
     va_list ap;
