@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "../hle.h"
+#include "../load_cost.h"
 #include "../platform.h"
 #include "../control.h"
 #include "../game_sites.h"
@@ -1593,6 +1594,7 @@ static void fill_state(Cpu *c) {
     *(uint64_t *)(s + 8) = b;
     static uint64_t last_b;
     if (b != last_b && getenv("SAVAGEWIND_INPUT")) LOG("[input] id %#x buttons %#llx (sampling %lld, lr %llx)\n", id, (unsigned long long)b, (long long)sampling, (unsigned long long)c->x[30]);
+    if (b & ~last_b) load_cost_press();
     last_b = b;
     *(int32_t *)(s + 16) = lx;
     *(int32_t *)(s + 20) = ly;

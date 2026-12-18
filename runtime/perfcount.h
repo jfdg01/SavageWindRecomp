@@ -21,6 +21,10 @@ enum {
     PC_FILE_NS,
     PC_VALLOC_NS,      // vkAllocateMemory on the game's threads (vulkan/vram.c)
     PC_PRESENT_NS,     // the back end's present (acquire, blit, present: vulkan/device.c -> exec.c vk_prof_frame)
+    PC_YAZ0_CALLS,
+    PC_YAZ0_NS,
+    PC_CORE_WAITS,
+    PC_CORE_WAIT_NS,
     PC_COUNT
 };
 extern _Atomic uint64_t g_perfcount[PC_COUNT];

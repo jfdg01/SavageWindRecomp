@@ -590,6 +590,15 @@ test-bind-capture: $(B)/test_bind_capture
 
 .PHONY: test-bind-capture
 
+$(B)/test_load_cost: tools/test_load_cost.c runtime/load_cost.c runtime/load_cost.h runtime/perfcount.h
+	@mkdir -p $(B)
+	$(CC) -O1 -g -Wall $(OSFLAGS) -Iruntime -o $@ tools/test_load_cost.c
+
+test-load-cost: $(B)/test_load_cost
+	$(B)/test_load_cost
+
+.PHONY: test-load-cost
+
 $(B)/test_blood_moon: tools/test_blood_moon.c runtime/blood_moon.c runtime/blood_moon.h
 	@mkdir -p $(B)
 	$(CC) -O1 -g -Wall -Wno-unused-function $(OSFLAGS) -Iruntime -o $@ tools/test_blood_moon.c

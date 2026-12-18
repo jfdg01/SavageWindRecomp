@@ -10,6 +10,7 @@
 #include "control.h"
 #include "prof.h"
 #include "kernel.h"
+#include "load_cost.h"
 #include "perfcount.h"
 #include "platform.h"
 
@@ -231,6 +232,31 @@ static double named_cpu_ms(int i, double tsc_per_ms) {
 #endif
     return thread_cpu_ms(named[i].th, tsc_per_ms);
 }
+static double cpu_tsc_per_ms(void) {
+#ifdef _WIN32
+    uint64_t ns = plat_now_ns();
+    return ns > ns0 + 100000000 ? (double)(__rdtsc() - tsc0) / ((double)(ns - ns0) / 1e6) : 0;
+#else
+    return 1;
+#endif
+}
+static bool main_thread(pthread_t *th) {
+    pthread_t host[128];
+    uint32_t handle[128];
+    uint64_t entry[128];
+    int n = kernel_running_threads(host, handle, entry, 128);
+    for (int i = 0; i < n; i++)
+        if (handle[i] == 0x101) { *th = host[i]; return true; }
+    return false;
+}
+void load_cost_counters(LoadCounters *c) {
+    for (int i = 0; i < PC_COUNT; i++) c->pc[i] = atomic_load_explicit(&g_perfcount[i], memory_order_relaxed);
+    uint64_t major;
+    c->page_faults = os_page_faults(&major);
+    pthread_t th;
+    double per_ms = cpu_tsc_per_ms(), ms = per_ms && main_thread(&th) ? thread_cpu_ms(th, per_ms) : 0;
+    c->main_us = ms > 0 ? (uint64_t)(ms * 1000) : 0;
+}
 static void cmd_threads(int argc, char **argv, ControlReply *r) {
     (void)argv;
     if (argc != 1) { control_fail(r, "Usage: threads"); return; }
@@ -316,13 +342,8 @@ static void cmd_frametrace(int argc, char **argv, ControlReply *r) {
         }
         ft_n = 0;
         ft_cost_ns = ft_cost_max_ns = 0;
-        ft_has[0] = ft_has[1] = ft_has[2] = false;
-        pthread_t host[128];
-        uint32_t handle[128];
-        uint64_t entry[128];
-        int m = kernel_running_threads(host, handle, entry, 128);
-        for (int i = 0; i < m; i++)
-            if (handle[i] == 0x101) ft_th = host[i], ft_has[0] = true;  // (the game's first thread)
+        ft_has[0] = main_thread(&ft_th);
+        ft_has[1] = ft_has[2] = false;
         for (int i = 0; i < atomic_load(&nnamed) && i < PROF_THREADS; i++) {
             int k = !strcmp(named[i].name, "render") ? 1 : !strcmp(named[i].name, "recorder") ? 2 : -1;
             if (k > 0) ft_named[k] = i, ft_has[k] = true;

@@ -53,6 +53,7 @@
 #include "../rt.h"
 #include "../settings.h"
 #include "../framepace.h"
+#include "../load_cost.h"
 #include "../ui_layout.h"
 #include "../gamelib.h"
 #include "../window_size.h"
@@ -377,6 +378,7 @@ static void load_watch(uint64_t t) {
         else LOG("[load] screen down after %.3f s (event %s)\n", (t - up_at) / 1e9, event_name());
         was_up = up;
     }
+    load_cost_frame(&(LoadFrame){plat_now_ns(), up, in_event(), in_menu(), framepace_title_ui()});
     if (first < 0) first = env_int("SAVAGEWIND_LOAD_WATCH", 90);
     if (!first || !framepace_loading_ui()) { since = 0; dumps = 0; return; }
     if (!since) since = t;

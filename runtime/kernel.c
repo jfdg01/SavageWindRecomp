@@ -9,6 +9,7 @@
 #include "benchopt.h"
 #include "hle.h"
 #include "kernel.h"
+#include "perfcount.h"
 #include "platform.h"
 #include "prof.h"
 
@@ -210,7 +211,9 @@ static void core_acquire(KThread *t) {
     if (listed) k->waiting[k->nwaiting++] = t;
     core_best_update(k);
     t->core_waiting = idx;
+    uint64_t wait_from = 0;
     while ((k->owner || !core_next(k, t)) && !g_rt_unwind) {
+        if (!wait_from) wait_from = plat_now_ns();
         if (one && listed) {
             t->core_cv_own = true;
             kcond_wait(&t->core_cv, &k->m);
@@ -229,6 +232,7 @@ static void core_acquire(KThread *t) {
     core_best_update(k);
     t->core_held = k->owner == t ? idx : -1;
     kmutex_unlock(&k->m);
+    if (wait_from) perfcount_add(PC_CORE_WAITS, 1), perfcount_add(PC_CORE_WAIT_NS, plat_now_ns() - wait_from);
 }
 
 static void core_release(KThread *t) {

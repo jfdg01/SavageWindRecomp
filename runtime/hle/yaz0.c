@@ -17,6 +17,8 @@
 #include <string.h>
 
 #include "../cpu.h"
+#include "../perfcount.h"
+#include "../platform.h"
 #include "../rt.h"
 
 static int yaz0_mode(void) {
@@ -144,7 +146,10 @@ int rt_yaz0(Cpu *c) {
     uint64_t d; memcpy(&d, s, 8);
     if (mode != 2) {
         bool stored;
+        uint64_t t0 = plat_now_ns();
         c->x[0] = yaz0_run(s, (uint8_t *)(uintptr_t)d, src, len, &stored);
+        perfcount_add(PC_YAZ0_CALLS, 1);
+        perfcount_add(PC_YAZ0_NS, plat_now_ns() - t0);
         return 1;
     }
     // check mode: on a copy of the state and of the output (and the 4 KB before it, which copies read)
