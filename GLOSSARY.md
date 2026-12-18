@@ -26,6 +26,10 @@ _Evita_: tiempo de carga
 La parte de la espera total en la que el juego muestra su pantalla con el consejo.
 _Evita_: tiempo de carga
 
+**Viaje instantáneo**:
+Un viaje rápido en el que el jugador cierra el mapa y ya controla a Link en el destino. Su espera total es solo el trabajo de cargar el destino, sin fundidos ni animaciones.
+_Evita_: teletransporte instantáneo, carga instantánea
+
 **Medida de carga**:
 Un grupo de cargas repetidas en condiciones fijas, para comparar dos versiones del runtime.
 _Evita_: benchmark, prueba de carga
