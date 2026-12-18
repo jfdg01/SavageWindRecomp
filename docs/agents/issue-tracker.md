@@ -5,7 +5,7 @@ Las issues y las specs de este repo viven en GitHub Issues de `jfdg01/SavageWind
 ## Las convenciones
 
 - **Crear una issue**: `gh issue create --title "..." --body "..."`. Un cuerpo de varias líneas va en un heredoc.
-- **Leer una issue**: `gh issue view <number> --json number,title,body,labels,comments`.
+- **Leer una issue**: `gh issue view <number> --json number,title,body,labels,comments`. Una issue se lee entera, con el cuerpo y todos sus comentarios: los informes de los experimentos viven en los comentarios. `gh issue view` sin `--json comments` ni `--comments` enseña solo el cuerpo.
 - **Listar issues**: `gh issue list --state open --json number,title,body,labels,comments --jq '[.[] | {number, title, body, labels: [.labels[].name], comments: [.comments[].body]}]'`, con los filtros `--label` y `--state` que toquen.
 - **Hacer una issue sub-issue de un padre**: `gh issue create --parent <parent> ...`, o después `gh issue edit <parent> --add-sub-issue <child>` (`gh` 2.94+). Con un `gh` más viejo: `gh api --method POST repos/<owner>/<repo>/issues/<parent>/sub_issues -F sub_issue_id=<child-db-id>`, con el id de base de datos, como en **Bloqueo**. Sin sub-issues, el cuerpo del hijo empieza con `Part of #<parent>`.
 - **Comentar una issue**: `gh issue comment <number> --body "..."`
