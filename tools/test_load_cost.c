@@ -12,6 +12,15 @@ static char g_log[8192];
 #define LOG(...) snprintf(g_log + strlen(g_log), sizeof g_log - strlen(g_log), __VA_ARGS__)
 #include "../runtime/load_cost.c"
 
+int g_prof_on;
+uint32_t g_prof_gen;
+static char g_phases[64];
+uint32_t prof_register(ProfSite *s) { return s->id = 1; }
+void prof_put_gen(uint32_t gen, uint32_t kind, uint32_t site, uint64_t t0, uint64_t t1, uint64_t val) {
+    (void)gen, (void)site, (void)t0, (void)val;
+    if (kind == PROF_COUNTER) g_phases[strlen(g_phases)] = (char)('0' + t1);
+}
+
 #define MS 1000000ull
 static LoadCounters g_now;
 static uint64_t g_t;
@@ -40,10 +49,11 @@ static int lines(const char *line) {
     for (const char *p = g_log; (p = strstr(p, line)); p++) n++;
     return n;
 }
-static void fresh(void) { load_cost_reset(); g_log[0] = 0; run(PLAY, 100, 10); }
+static void fresh(void) { load_cost_reset(); g_log[0] = 0; run(PLAY, 100, 10); memset(g_phases, 0, sizeof g_phases); }
 
 static void test_travel(void) {
     fresh();
+    g_prof_on = 1;
     run(PAUSED, 500, 10);
     run(EVENT, 120, 10);
     g_now.pc[PC_FILE_BYTES] += 3 << 20, g_now.pc[PC_FILE_READS] += 7, g_now.pc[PC_YAZ0_CALLS] += 2;
@@ -52,6 +62,8 @@ static void test_travel(void) {
     run(EVENT, 200, 10);
     assert(!g_log[0]);
     run(PLAY, 10, 10);
+    g_prof_on = 0;
+    assert(!strcmp(g_phases, "123"));
     assert(value("cost", "before_ms") == 130 && value("cost", "screen_ms") == 2990 && value("cost", "after_ms") == 200);
     assert(value("cost", "total_ms") == 3320);
     assert(value("cost", "disk_mb") == 3 && value("cost", "disk_reads") == 7 && value("cost", "page_faults") == 11);

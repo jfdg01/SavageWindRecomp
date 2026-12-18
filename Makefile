@@ -590,7 +590,7 @@ test-bind-capture: $(B)/test_bind_capture
 
 .PHONY: test-bind-capture
 
-$(B)/test_load_cost: tools/test_load_cost.c runtime/load_cost.c runtime/load_cost.h runtime/perfcount.h
+$(B)/test_load_cost: tools/test_load_cost.c runtime/load_cost.c runtime/load_cost.h runtime/perfcount.h runtime/prof.h
 	@mkdir -p $(B)
 	$(CC) -O1 -g -Wall $(OSFLAGS) -Iruntime -o $@ tools/test_load_cost.c
 

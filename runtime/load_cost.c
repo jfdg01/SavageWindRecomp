@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "hle.h"
+#include "prof.h"
 #include "rt.h"
 
 #define AFTER_NS 5000000000ull
@@ -62,7 +63,13 @@ static void log_after(uint64_t t) {
     g_load.after = false;
 }
 
-static void ask(uint64_t t) { g_load.ask = mark(t); g_load.asked = true; }
+enum { PHASE_ASK = 1, PHASE_SCREEN, PHASE_CONTROL };
+
+static void ask(uint64_t t) {
+    g_load.ask = mark(t);
+    g_load.asked = true;
+    SW_COUNT("load phase", PHASE_ASK);
+}
 
 void load_cost_frame(const LoadFrame *f) {
     bool pressed = atomic_exchange_explicit(&g_pressed, false, memory_order_relaxed);
@@ -83,7 +90,10 @@ void load_cost_frame(const LoadFrame *f) {
         } else if (f->screen || !control) {
             if (!g_load.asked) ask(f->t);
         } else if (!g_load.from_title) g_load.asked = false;
-        if (f->screen) g_load.loading = true, g_load.up_first = f->t, g_load.screen_ns = 0;
+        if (f->screen) {
+            g_load.loading = true, g_load.up_first = f->t, g_load.screen_ns = 0;
+            SW_COUNT("load phase", PHASE_SCREEN);
+        }
     }
     if (f->screen && !g_load.screen) g_load.up_at = f->t;
     if (!f->screen && g_load.screen) g_load.screen_ns += f->t - g_load.up_at;
@@ -93,6 +103,7 @@ void load_cost_frame(const LoadFrame *f) {
     if (control) {
         g_load.end = mark(f->t);
         log_cost(&g_load.ask, &g_load.end);
+        SW_COUNT("load phase", PHASE_CONTROL);
         g_load.after = true, g_load.slowest_ns = g_load.slow_frames = 0;
     }
     g_load.loading = g_load.asked = g_load.from_title = false;

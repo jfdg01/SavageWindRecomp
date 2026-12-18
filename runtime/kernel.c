@@ -212,8 +212,13 @@ static void core_acquire(KThread *t) {
     core_best_update(k);
     t->core_waiting = idx;
     uint64_t wait_from = 0;
+    static ProfSite core_wait_site = {"core wait", 0};
+    ProfZone core_wait = {0};
     while ((k->owner || !core_next(k, t)) && !g_rt_unwind) {
-        if (!wait_from) wait_from = plat_now_ns();
+        if (!wait_from) {
+            wait_from = plat_now_ns();
+            if (prof_enabled()) core_wait = prof_zone_begin(&core_wait_site);
+        }
         if (one && listed) {
             t->core_cv_own = true;
             kcond_wait(&t->core_cv, &k->m);
@@ -232,6 +237,7 @@ static void core_acquire(KThread *t) {
     core_best_update(k);
     t->core_held = k->owner == t ? idx : -1;
     kmutex_unlock(&k->m);
+    prof_zone_exit(&core_wait);
     if (wait_from) perfcount_add(PC_CORE_WAITS, 1), perfcount_add(PC_CORE_WAIT_NS, plat_now_ns() - wait_from);
 }
 

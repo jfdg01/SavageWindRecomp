@@ -2083,9 +2083,12 @@ static void upload_levels(NvnTexture *t, TexBackend *b, uint32_t level_mask) {
                 if (linear) for (uint32_t y = 0; y < l.hb; y++) memcpy(blocks + (uint64_t)y * l.wb * 16, src + (uint64_t)y * t->stride, l.wb * 16);
                 else tegra_deswizzle(src, blocks, l.wb, l.hb, 1, 16, l.block_height_log2, l.block_depth_log2);
                 VkSpan s = vk_transient((uint64_t)l.w * l.h * 4, 16);
+                {
+                SW_ZONE("astc decode");
                 uint64_t at0 = SDL_GetTicksNS();
                 astc_decode_ldr(blocks, l.w, l.h, b->astc_bw, b->astc_bh, b->astc_srgb, s.ptr);
                 perfcount_add(PC_ASTC_NS, SDL_GetTicksNS() - at0);
+                }
                 perfcount_add(PC_ASTC_BYTES, (uint64_t)l.w * l.h * 4);
                 free(blocks);
                 VkBufferImageCopy rg = {.bufferOffset = s.off, .bufferRowLength = l.w, .bufferImageHeight = l.h,
