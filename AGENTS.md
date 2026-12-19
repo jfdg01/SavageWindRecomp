@@ -176,7 +176,7 @@ Un solo contexto: `GLOSSARY.md` y `docs/adr/` en la raíz. Ver `docs/agents/doma
 
 ### Hallazgos
 
-Antes de investigar un tema, lee su doc en `docs/research/`. La carga está en `docs/research/carga.md`.
+Antes de investigar un tema, lee su doc en `docs/research/`. En una carpeta, como `docs/research/carga/`, empieza por su `README.md` y lee solo el archivo de tu pregunta.
 
 ### Experimentos
 
