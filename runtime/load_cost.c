@@ -1,5 +1,7 @@
 #include "load_cost.h"
 
+#include <pthread.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "hle.h"
@@ -22,7 +24,57 @@ static struct {
     uint64_t slowest_ns, slow_frames;
 } g_load;
 
-RT_ON_RESET(load_cost_reset) { memset(&g_load, 0, sizeof g_load); atomic_store(&g_pressed, false); }
+#define FILE_SLOTS 8192
+
+typedef struct { char *path; uint64_t reads, bytes, first_t; } FileCost;
+
+static pthread_mutex_t g_files_lock = PTHREAD_MUTEX_INITIALIZER;
+static FileCost g_files[FILE_SLOTS + 1];
+static _Atomic int g_files_on = -1;
+
+static void files_clear(void) {
+    for (int i = 0; i <= FILE_SLOTS; i++) free(g_files[i].path);
+    memset(g_files, 0, sizeof g_files);
+}
+
+bool load_cost_files_on(void) {
+    if (g_files_on < 0) g_files_on = getenv("SAVAGEWIND_LOAD_FILES") != NULL;
+    return g_files_on;
+}
+
+void load_cost_file(const char *path, uint64_t bytes, uint64_t t) {
+    if (!path) path = "<unknown>";
+    uint64_t h = 1469598103934665603ull;
+    for (const char *p = path; *p; p++) h = (h ^ (uint8_t)*p) * 1099511628211ull;
+    pthread_mutex_lock(&g_files_lock);
+    unsigned i = (unsigned)h % FILE_SLOTS, n = 0;
+    while (g_files[i].path && strcmp(g_files[i].path, path) && ++n < FILE_SLOTS) i = (i + 1) % FILE_SLOTS;
+    if (n == FILE_SLOTS) path = "<overflow>", i = FILE_SLOTS;
+    FileCost *f = &g_files[i];
+    if (!f->path) f->path = strdup(path), f->first_t = t;
+    f->reads++, f->bytes += bytes;
+    pthread_mutex_unlock(&g_files_lock);
+}
+
+static void log_files(uint64_t ask_t) {
+    pthread_mutex_lock(&g_files_lock);
+    for (int i = 0; i <= FILE_SLOTS; i++) {
+        FileCost *f = &g_files[i];
+        if (f->path)
+            LOG("[load] file path=%s reads=%llu mb=%.3f first_ms=%lld\n", f->path, (unsigned long long)f->reads,
+                f->bytes / 1048576.0, (long long)(f->first_t - ask_t + 500000) / 1000000);
+    }
+    pthread_mutex_unlock(&g_files_lock);
+}
+
+RT_ON_RESET(load_cost_reset) {
+    memset(&g_load, 0, sizeof g_load);
+    atomic_store(&g_pressed, false);
+    pthread_mutex_lock(&g_files_lock);
+    files_clear();
+    g_files_on = -1;
+    pthread_mutex_unlock(&g_files_lock);
+}
 
 void load_cost_press(void) { atomic_store_explicit(&g_pressed, true, memory_order_relaxed); }
 
@@ -66,6 +118,11 @@ static void log_after(uint64_t t) {
 enum { PHASE_ASK = 1, PHASE_SCREEN, PHASE_CONTROL };
 
 static void ask(uint64_t t) {
+    if (g_files_on > 0) {
+        pthread_mutex_lock(&g_files_lock);
+        files_clear();
+        pthread_mutex_unlock(&g_files_lock);
+    }
     g_load.ask = mark(t);
     g_load.asked = true;
     SW_COUNT("load phase", PHASE_ASK);
@@ -103,6 +160,7 @@ void load_cost_frame(const LoadFrame *f) {
     if (control) {
         g_load.end = mark(f->t);
         log_cost(&g_load.ask, &g_load.end);
+        if (g_files_on > 0) log_files(g_load.ask.t);
         SW_COUNT("load phase", PHASE_CONTROL);
         g_load.after = true, g_load.slowest_ns = g_load.slow_frames = 0;
     }

@@ -122,7 +122,39 @@ static void test_one_load(void) {
     assert(!g_log[0]);
 }
 
+static void read_file(const char *path, int mb) {
+    g_now.pc[PC_FILE_READS]++, g_now.pc[PC_FILE_BYTES] += (uint64_t)mb << 20;
+    if (load_cost_files_on()) load_cost_file(path, (uint64_t)mb << 20, g_t);
+}
+
+static void test_files(void) {
+    fresh();
+    read_file("Old.sbfres", 5);
+    run(PLAY, 10, 10);
+    assert(!lines("file path"));
+
+    setenv("SAVAGEWIND_LOAD_FILES", "1", 1);
+    fresh();
+    read_file("Old.sbfres", 5);
+    run(SCREEN, 100, 10);
+    read_file("Map/A.pack", 2);
+    run(SCREEN, 100, 10);
+    read_file("Map/B.pack", 1), read_file("Map/A.pack", 3);
+    run(PLAY, 10, 10);
+    assert(lines("file path") == 2 && !strstr(g_log, "Old.sbfres"));
+    assert(value("path=Map/A.pack", "reads") == 2 && value("path=Map/A.pack", "mb") == 5);
+    assert(value("path=Map/A.pack", "first_ms") == 90 && value("path=Map/B.pack", "first_ms") == 190);
+    assert(value("path=Map/A.pack", "mb") + value("path=Map/B.pack", "mb") == value("cost", "disk_mb"));
+
+    fresh();
+    run(SCREEN, 100, 10);
+    run(PLAY, 10, 10);
+    assert(lines("cost") == 1 && !lines("file path"));
+    unsetenv("SAVAGEWIND_LOAD_FILES");
+}
+
 int main(void) {
+    test_files();
     test_travel();
     test_continue();
     test_second_load();

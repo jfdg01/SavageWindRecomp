@@ -28,6 +28,7 @@
 #include "../hle.h"
 #include "../ipc.h"
 #include "../language.h"
+#include "../load_cost.h"
 #include "../platform.h"
 #include "../prof.h"
 #include "../nvn/glyphs.h"
@@ -2451,6 +2452,7 @@ static void storage(Service *s, IpcReq *req, IpcResp *resp) {
             n = romfs_read(m, (uint8_t *)(uintptr_t)b->addr, size, off);
             guest_os_write_end();
             perfcount_add(PC_FILE_READS, 1), perfcount_add(PC_FILE_NS, plat_now_ns() - ft0);
+            if (n > 0 && load_cost_files_on()) load_cost_file(image_file_at(m, off), (uint64_t)n, ft0);
         }
         if (n > 0) perfcount_add(PC_FILE_BYTES, (uint64_t)n);
         if (n < 0) LOG("[fs] storage read failed at %llx: %s\n", off, strerror(errno));
@@ -2899,6 +2901,7 @@ static void file_op(Service *s, IpcReq *req, IpcResp *resp) {
             guest_os_write_end();
             perfcount_add(PC_FILE_READS, 1), perfcount_add(PC_FILE_NS, plat_now_ns() - ft0);
             if (n > 0) perfcount_add(PC_FILE_BYTES, (uint64_t)n);
+            if (n > 0 && load_cost_files_on()) load_cost_file(f->path, (uint64_t)n, ft0);
         }
         if (strstr(f->path, "savedata")) {
             LOG("[save] read %s off %lld size %lld -> guest %llx\n", f->path, (long long)off, (long long)size, (unsigned long long)b->addr);
