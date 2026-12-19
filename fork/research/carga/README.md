@@ -1,6 +1,6 @@
 # La carga
 
-Lo comprobado sobre la espera total, para no medirlo dos veces. Los términos están en `GLOSSARY.md`. Lee solo el archivo de tu pregunta:
+Lo comprobado sobre la espera total, para no medirlo dos veces. Los términos están en `fork/GLOSSARY.md`. Lee solo el archivo de tu pregunta:
 
 - [`fases.md`](fases.md): en qué se va el tiempo de un viaje, y qué hace cada hilo en la pantalla de carga.
 - [`tope-de-fps.md`](tope-de-fps.md): por qué los fps cambian la espera total, y qué pasa en `nvn-queue` y la GPU sin tope.

@@ -1,11 +1,11 @@
 # Los experimentos
 
-Un experimento responde a la pregunta de una issue. La issue lleva la pregunta y el plan. Los resultados viven en `docs/research/`, con sus datos: un comentario de una issue cerrada no lo encuentra nadie.
+Un experimento responde a la pregunta de una issue. La issue lleva la pregunta y el plan. Los resultados viven en `fork/research/`, con sus datos: un comentario de una issue cerrada no lo encuentra nadie.
 
 - **El cuerpo lleva las hipótesis y el plan.** Cada hipótesis va con los datos que la apoyan. Cada experimento del plan dice qué resultado confirma o descarta cada hipótesis, antes de correrlo.
 - **A y B difieren en una sola cosa.** Una diferencia que `tools/load_measure.py` no expresa, como una variable de entorno o una opción solo en B, va en un envoltorio de shell de una sola vez en `build/`, fuera de git. El envoltorio se borra tras escribir los datos.
 - **Una mejora de la carga se mide dos veces.** Con el tope de 60 fps del ini de medida, y otra vez sin tope (`frame_rate = 0`, vsync apagado), con las mismas rutas y repeticiones.
-- **Cada experimento acaba en `docs/research/`**, en el mismo turno y como Show. La issue recibe un comentario de una línea, con la conclusión y el enlace al archivo. El archivo lleva:
+- **Cada experimento acaba en `fork/research/`**, en el mismo turno y como Show. La issue recibe un comentario de una línea, con la conclusión y el enlace al archivo. El archivo lleva:
   - la conclusión en una o dos frases, arriba, con las demás del archivo;
   - qué es A y qué es B: el ejecutable, las opciones y las variables de entorno;
   - el comando, la GPU y el driver, y la carpeta de datos en `build/`;
@@ -14,9 +14,9 @@ Un experimento responde a la pregunta de una issue. La issue lleva la pregunta y
   - lo que quedó sin medir.
 - **Una comprobación confirma que el cambio de B actuó.** Un dato del log o de `loads.csv` lo demuestra, como `core_wait` a 0 sin fichas de núcleo.
 - **Un análisis de traza que no responde a la pregunta de su issue abre una issue `pendiente`.** La issue nombra la zona o el número que faltó, con la traza que lo mostró.
-- **Una mejora de `tools/load_analysis.py` se corre otra vez sobre las trazas que citan los archivos de `docs/research/carga/`**, guardadas en `build/traces/`. Una conclusión que cambia se corrige en su archivo.
+- **Una mejora de `tools/load_analysis.py` se corre otra vez sobre las trazas que citan los archivos de `fork/research/carga/`**, guardadas en `build/traces/`. Una conclusión que cambia se corrige en su archivo.
 
-## Cómo se ordena `docs/research/`
+## Cómo se ordena `fork/research/`
 
 Un agente carga solo lo que su tarea necesita, como en un código bien partido en módulos.
 
@@ -27,4 +27,4 @@ Un agente carga solo lo que su tarea necesita, como en un código bien partido e
 - **Una idea descartada entra también**: evita que otro agente la pruebe otra vez.
 - **Una hipótesis va marcada**, y sale cuando un experimento la confirma o la descarta.
 - **Un hallazgo que un experimento nuevo contradice se sustituye.**
-- **Una variable que cambia el tiempo de carga** y que la medida no controla entra en `docs/research/carga/medir.md`.
+- **Una variable que cambia el tiempo de carga** y que la medida no controla entra en `fork/research/carga/medir.md`.

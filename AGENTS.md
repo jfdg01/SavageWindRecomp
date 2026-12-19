@@ -153,31 +153,3 @@ and skip the build:
 
 • Opening a PR does not authorize merging it, closing PRs or issues, or
   publishing a release.
-
-## El fork
-
-Este repo se trabaja como un repo propio, y esta sección gana a "Commits and PRs" y a `CONTRIBUTING.md`. Un cambio entra en `test` de `jfdg01/SavageWindRecomp` con la skill `flujo-git`, que lo llama `main`. El trabajo se diseña para este fork: una PR a upstream no se propone, no se escribe y no cuenta como razón. El dueño decide cuándo hay una.
-
-La suite corre en segundo plano y en silencio: la salida va a un archivo de `build/`, y lees solo los fallos.
-
-## Agent skills
-
-### Issue tracker
-
-Las issues viven en GitHub Issues de jfdg01/SavageWindRecomp, con `gh`. Ver `docs/agents/issue-tracker.md`.
-
-### Triage labels
-
-Las cinco etiquetas por defecto, con el mismo nombre que su rol. Ver `docs/agents/triage-labels.md`.
-
-### Domain docs
-
-Un solo contexto: `GLOSSARY.md` y `docs/adr/` en la raíz. Ver `docs/agents/domain.md`.
-
-### Hallazgos
-
-Antes de investigar un tema, lee su doc en `docs/research/`. En una carpeta, como `docs/research/carga/`, empieza por su `README.md` y lee solo el archivo de tu pregunta.
-
-### Experimentos
-
-Una medida que compara dos versiones sigue `docs/agents/experimentos.md`.
