@@ -10,6 +10,7 @@ Los números salen de Linux, una RTX 3090 (driver 595.112.07), la versión 1.9.0
 - **La primera mitad de la pantalla de carga no carga nada.** En el viaje a Rito, el juego dibuja el mundo viejo detrás de la pantalla durante unos 4.6 s de 8.7, con ~5000 draws por frame. Los hilos de carga esperan parados. La carga del destino dura después 2–2.5 s, con tope y sin él. Es el objetivo más grande. Qué cierra esa fase no se sabe: #17. ([informe](https://github.com/jfdg01/SavageWindRecomp/issues/15#issuecomment-7845194167))
 - **Durante la mitad de la pantalla de carga ningún hilo trabaja**, y la GPU está casi parada. La carga espera algo que no es CPU ni GPU. ([informe](https://github.com/jfdg01/SavageWindRecomp/issues/15#issuecomment-7847181141))
 - **El disco y Yaz0 no son el cuello de botella en caliente.** Entre todos los hilos suman menos de 0.11 s de la pantalla de carga. (el mismo informe)
+- **A 60 fps, `nvn-queue` no frena la pantalla de carga.** Trabaja 2.4 s, y pasa 6.2 s sin comandos que traducir. ([informe](https://github.com/jfdg01/SavageWindRecomp/issues/19#issuecomment-7865772691))
 
 ## Los fps cambian la espera total
 
@@ -20,7 +21,8 @@ Los números salen de Linux, una RTX 3090 (driver 595.112.07), la versión 1.9.0
 
 ([30 fps](https://github.com/jfdg01/SavageWindRecomp/issues/15#issuecomment-7845065568), [sin tope](https://github.com/jfdg01/SavageWindRecomp/issues/3#issuecomment-7843579265))
 
-- **Sin tope, el tiempo de más del viaje es trabajo de frames.** Cae entero en la fase del mundo viejo: `nvn-queue` traduce 8 s más de comandos, y el hilo principal espera 6.2 s más a la GPU. ([informe](https://github.com/jfdg01/SavageWindRecomp/issues/15#issuecomment-7847181141))
+- **Sin tope, el tiempo de más del viaje es trabajo de frames.** Cae entero en la fase del mundo viejo: `nvn-queue` traduce 8 s más de comandos. ([informe](https://github.com/jfdg01/SavageWindRecomp/issues/15#issuecomment-7847181141))
+- **Sin tope, el hilo principal espera a `nvn-queue` más que a la GPU.** En la pantalla de carga, `guest-101` espera 4.2 s a la cola de comandos y 1.4 s a la GPU. A 60 fps las dos esperas suman menos de 0.1 s. ([informe](https://github.com/jfdg01/SavageWindRecomp/issues/19#issuecomment-7865772691))
 - **Los MB subidos a la GPU crecen con los frames, y no con la carga**: ~1.1 MB por frame, del anillo de `vk_transient`. ([lectura del código](https://github.com/jfdg01/SavageWindRecomp/issues/15#issuecomment-7844563146))
 - **Hipótesis: Continuar avanza un paso por frame.** Los tres topes encajan, pero el código que cuenta frames está sin localizar: #15.
 - **Sin medir:** 90 o 120 fps solo durante la pantalla de carga.
@@ -38,6 +40,8 @@ Los números salen de Linux, una RTX 3090 (driver 595.112.07), la versión 1.9.0
 - **Un salto de 30–60 MB en `disk_mb` con la misma espera** es casi siempre una textura leída dos veces. `SAVAGEWIND_LOAD_FILES=1` lo muestra.
 - **`travel` vale por un viaje desde el mapa**: con la caché igual, lee los mismos MB. `goto`, `tp` y `teleport` no pasan por la pantalla de carga. ([prueba](https://github.com/jfdg01/SavageWindRecomp/issues/9#issuecomment-7840093123))
 - **En Linux, el muestreador de la traza guarda solo la hoja de la pila.** Una espera del runtime sin zona propia sale como "en el sistema", sin causa.
+- **Una espera que empieza antes de la captura sale sin causa**, también con zona propia: #26.
+- **`analisis.txt` no muestra el grabador ni `present`.** El muestreador no toma muestras de esos hilos. La zona del grabador sale en `informe.txt`.
 
 ## Variables que la medida deja libres
 
