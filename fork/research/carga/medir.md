@@ -12,7 +12,8 @@
 ## Lo que engaña en una traza
 
 - **En Linux, el muestreador guarda solo la hoja de la pila.** Una espera del runtime sin zona propia sale como "en el sistema", sin causa.
-- **Una espera que empieza antes de la captura sale sin causa**, también con zona propia: #26.
+- **`sigue esperando` es una espera de kernel que nadie termina dentro de la traza.**
+- **Una espera nueva del runtime lleva `SW_WAIT`, y no `SW_ZONE`.** Con `SW_ZONE`, la espera que cruza el inicio o el final de la traza sale sin causa.
 - **`analisis.txt` no muestra el grabador ni `present`.** El muestreador no toma muestras de esos hilos. La zona del grabador sale en `informe.txt`.
 - **Una traza anterior a la zona `queue wait` suma la espera a la cola de comandos en "GPU".** Los 6401 ms de GPU del hilo principal en `fases-sin-tope` llevan las dos.
 
@@ -58,3 +59,19 @@ De Ta'loh Naeg a Lakna Rokee, en el mismo arranque (#9):
 | Kakariko | 175.4 | 171.4 | 130.9 | 128.5 |
 | Campo | 213.6 | 207.9 | 157.5 | 151.9 |
 | Rito | 108.4 | 107.6 | 88.9 | 88.2 |
+
+## El coste de apuntar las esperas
+
+`SW_WAIT` apunta cada espera también sin traza en marcha. `perf_routes.py` a 2560x1440, sin tope, 3 rondas alternas, con el perfilador apagado. "Sin" es 2688ee2, y "con" es 2688ee2 con el cambio de #26. Los fps no bajan en ninguna ruta, y la diferencia de cada una está entre +0.3 % y +2.7 %. Datos en `build/perf/esperas-con` y `esperas-sin` (#26).
+
+| | Con (fps) | Sin (fps) | 1 % low con | 1 % low sin |
+|---|---|---|---|---|
+| Kakariko | 174.6 | 174.0 | 131.0 | 130.4 |
+| Campo | 217.8 | 212.1 | 160.7 | 158.0 |
+| Rito | 110.4 | 108.3 | 90.3 | 88.7 |
+
+Windows y un procesador de pocos núcleos quedan sin medir.
+
+## Las esperas sin causa
+
+Un viaje a Rito a 60 fps en `build/traces/esperas-60` (#26). El 0.1 % de las muestras paradas cae en el sistema sin zona, y ninguna muestra queda fuera por falta de hilo. `sigue esperando` suma 103 s-hilo y el audio 19 s-hilo, en toda la traza.

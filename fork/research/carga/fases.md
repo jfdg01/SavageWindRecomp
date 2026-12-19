@@ -106,4 +106,4 @@ Viaje a Rito, una traza por caso, con `tools/load_analysis.py`. Las filas sin ma
 
 La GPU trabaja el 12 % del tiempo en que ningún hilo trabaja, a 60 fps.
 
-**Sin explicar:** los hilos del juego pasan 45 s-hilo a 60 fps y 89 sin tope en esperas sin causa. Hipótesis: una parte son esperas que empiezan antes de la captura, #26.
+**Sin explicar:** los hilos del juego pasan 45 s-hilo a 60 fps y 89 sin tope en esperas sin causa. Son esperas que cruzan el inicio o el final de la traza, y el audio: en `build/traces/esperas-60`, con esas esperas apuntadas, quedan 0.3 s-hilo sin causa a 60 fps (#26). Sin tope queda sin medir.
