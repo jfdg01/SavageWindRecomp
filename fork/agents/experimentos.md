@@ -4,14 +4,14 @@ Un experimento responde a la pregunta de una issue. La issue lleva la pregunta y
 
 - **El cuerpo lleva las hipótesis y el plan.** Cada hipótesis va con los datos que la apoyan. Cada experimento del plan dice qué resultado confirma o descarta cada hipótesis, antes de correrlo.
 - **A y B difieren en una sola cosa.** Una diferencia que `tools/load_measure.py` no expresa, como una variable de entorno o una opción solo en B, va en un envoltorio de shell de una sola vez en `build/`, fuera de git. El envoltorio se borra tras escribir los datos.
-- **Una mejora de la carga se mide dos veces.** Con el tope de 60 fps del ini de medida, y otra vez sin tope (`frame_rate = 0`, vsync apagado), con las mismas rutas y repeticiones.
+- **La medida empieza corta, y crece solo con la duda.** Empieza con una pasada por versión. Si la diferencia supera con claridad el ruido de `fork/research/carga/medir.md`, la medida acaba ahí. Más arranques, el modo en frío o la medida sin tope (`--set frame_rate=0`) entran solo cuando su resultado puede cambiar la decisión. Antes de lanzarlos, di qué decisión cambia y cuántos minutos cuesta.
 - **Cada experimento acaba en `fork/research/`**, en el mismo turno y como Show. La issue recibe un comentario de una línea, con la conclusión y el enlace al archivo. El archivo lleva:
   - la conclusión en una o dos frases, arriba, con las demás del archivo;
   - qué es A y qué es B: el ejecutable, las opciones y las variables de entorno;
   - el comando, la GPU y el driver, y la carpeta de datos en `build/`;
-  - los números con su intervalo del 95 %, y el veredicto del script;
+  - los números, con su intervalo del 95 % y el veredicto del script si hay más de una pasada;
   - las hipótesis, aparte y marcadas sin comprobar;
-  - lo que quedó sin medir.
+  - lo que quedó sin medir. Abre una issue solo si puede cambiar una decisión.
 - **Una comprobación confirma que el cambio de B actuó.** Un dato del log o de `loads.csv` lo demuestra, como `core_wait` a 0 sin fichas de núcleo.
 - **Un análisis de traza que no responde a la pregunta de su issue abre una issue `pendiente`.** La issue nombra la zona o el número que faltó, con la traza que lo mostró.
 - **Una mejora de `tools/load_analysis.py` se corre otra vez sobre las trazas que citan los archivos de `fork/research/carga/`**, guardadas en `build/traces/`. Una conclusión que cambia se corrige en su archivo.

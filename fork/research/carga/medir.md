@@ -1,7 +1,7 @@
 # Medir la carga
 
 - **Decide con la segunda vuelta de los viajes.** Con 5 arranques y `--mode both` (unos 52 min) detecta una mejora de unos 100 ms. Continuar tiene un ruido de ±400–550 ms, y no decide.
-- **Itera con `--mode warm --boots 3`.** La comparación completa, con `--mode both --boots 5`, va antes de dar por buena una versión: confirma que el cambio no empeora la carga.
+- **Empieza con `--mode warm --boots 1`.** Con una diferencia cercana al ruido, sube a `--boots 3`. La comparación completa, con `--mode both --boots 5`, va solo cuando 3 arranques dejan la duda.
 - **Dos medidas distintas no se comparan entre sí.** El mismo caso cambia de una a otra: compara A y B dentro de una medida.
 - **Una diferencia de hasta el 3 % en los MB leídos es ruido.** Un salto mayor en Zora está explicado en [`lecturas.md`](lecturas.md).
 - **`travel` vale por un viaje desde el mapa**: con la caché igual, lee los mismos MB. `goto`, `tp` y `teleport` no pasan por la pantalla de carga.
