@@ -72,12 +72,13 @@ class Zones:
 class Wakes:
     def __init__(self, cap):
         self.names = [name for name, _ in cap.threads]
-        by_handle = {name: ti for ti, name in enumerate(self.names)}
+        self.guests = cap.guests
+        by_number = {number: ti for ti, (number, _) in cap.guests.items()}
         self.known = bool(cap.wakes)
         self.to = collections.defaultdict(list)
-        for t, waker, handle in cap.wakes:
-            self.to['guest-{:x}'.format(handle)].append((t, waker))
-        self.to = {by_handle[name]: w for name, w in self.to.items() if name in by_handle}
+        for t, waker, number in cap.wakes:
+            if number in by_number:
+                self.to[by_number[number]].append((t, waker))
         self.waits = {ti: sorted((a, b) for a, b, site in zones if cap.sites.get(site) in KERNEL_ZONES)
                       for ti, zones in enumerate(cap.zones)}
         self.to = {ti: [w for i, w in enumerate(to) if not i or self.wait_start(ti, w[0], w[0]) > to[i - 1][0]]
@@ -124,7 +125,7 @@ def chain(wakes, ti, start, end):
         if expired > woken:
             links.append((ti, TIMEOUT, max(asleep, start), ran))
             t = asleep
-        elif wakes.names[waker].startswith('guest-'):
+        elif waker in wakes.guests:
             ti, t = waker, ran
         else:
             t = wakes.wait_start(ti, ran, start)
@@ -167,9 +168,7 @@ def kind(path, pcs, module_of, symbols, kernel_cause):
     return WORK, NO_ZONE
 
 
-def role(name, counts):
-    if not name.startswith('guest-'):
-        return name
+def role(counts):
     by_zone = collections.Counter()
     for (_, cause), n in counts.items():
         by_zone[cause] += n
@@ -215,9 +214,12 @@ def analyse(folder):
     whole = collections.defaultdict(collections.Counter)
     for _, ti, k in samples:
         whole[ti][k] += 1
-    names = {ti: (role(cap.threads[ti][0], whole[ti]), cap.threads[ti][0]) for ti in whole}
+    names = {ti: (role(whole[ti]) if ti in cap.guests else name, name)
+             for ti, (name, _) in enumerate(cap.threads) if name != 'gpu'}
     busy = sorted((a, b) for a, b, site, _ in cap.gpu if cap.sites.get(site) != swprof.GPU_IDLE)
-    result = {'file': os.path.join(folder, CAPTURE), 'symbols': symbols.note, 'step_ms': step, 'phases': []}
+    result = {'file': os.path.join(folder, CAPTURE), 'symbols': symbols.note, 'step_ms': step, 'phases': [],
+              'roles': {name: r for r, name in names.values()},
+              'priorities': {cap.threads[ti][0]: priority for ti, (_, priority) in cap.guests.items()}}
     for name, start, end in phases(cap):
         threads = collections.defaultdict(collections.Counter)
         working = collections.defaultdict(set)
@@ -233,25 +235,21 @@ def analyse(folder):
         parallel[0] = max(buckets * step - sum(parallel[1:]), 0.0)
         idle = [start + (i + 0.5) * step for i in range(buckets) if i not in working]
         chains = []
-        for ti in sorted(names):
+        for ti in sorted(whole):
             i = bisect.bisect_left(running[ti], end) - 1
             if wakes.known and names[ti][0] in CHAIN_ROLES and i >= 0 and running[ti][i] >= start:
                 links = chain(wakes, ti, start, running[ti][i])
                 chains.append({
                     'from': names[ti], 'idle_ms': end - running[ti][i], 'links': len(links),
-                    'totals': {(thread_name(wakes, names, i), k, c): v
+                    'totals': {(names[i], k, c): v
                                for (i, k, c), v in chain_totals(links, zones_of).items()},
-                    'last': [(thread_name(wakes, names, i), wait, b - a) for i, wait, a, b in links[:LAST_LINKS]]})
+                    'last': [(names[i], wait, b - a) for i, wait, a, b in links[:LAST_LINKS]]})
         result['phases'].append({
             'chains': chains,
             'name': name, 'ms': end - start, 'threads': {k: dict(v) for k, v in threads.items()},
             'parallel': parallel, 'gpu_busy': sum(max(0.0, min(b, end) - max(a, start)) for a, b in busy),
             'cpu_idle': len(idle) * step, 'gpu_busy_cpu_idle': sum(step for t in idle if inside(busy, t))})
     return result
-
-
-def thread_name(wakes, names, ti):
-    return names.get(ti, (NO_ROLE, wakes.names[ti]))
 
 
 def inside(intervals, t):
@@ -320,23 +318,40 @@ def report(res):
 def totals(res):
     out = collections.Counter()
     for p in res['phases']:
-        for (r, _), counts in p['threads'].items():
+        for (_, name), counts in p['threads'].items():
             for (k, c), v in counts.items():
-                out[(p['name'], r, k, c)] += v
+                out[(p['name'], name, k, c)] += v
     return out
 
 
 def changes(a, b):
     ta, tb = totals(a), totals(b)
-    rows = [key + (ta.get(key, 0), tb.get(key, 0)) for key in set(ta) | set(tb)]
+    rows = [key + (ta[key], tb[key]) for key in set(ta) | set(tb) if key[1] in a['roles'] and key[1] in b['roles']]
     return sorted(rows, key=lambda r: -abs(r[5] - r[4]))
+
+
+def only_in(res, other, mark):
+    spent = collections.Counter()
+    for (_, name, k, _), v in totals(res).items():
+        spent[name, k] += v
+    return ['{} [{}] · solo en {}: trabajo {:.0f}, espera {:.0f}'.format(
+        res['roles'][name], name, mark, spent[name, WORK], spent[name, WAIT])
+        for name in sorted(set(res['roles']) - set(other['roles']), key=lambda n: (-spent[n, WORK], n))]
 
 
 def compare(a, b):
     out = ['', '# Lo que más cambia de A ({}) a B ({})'.format(a['file'], b['file']), '',
            'Duración de cada fase: ' + ' · '.join('{} {:.0f} → {:.0f}'.format(pa['name'], pa['ms'], pb['ms'])
                                                   for pa, pb in zip(a['phases'], b['phases']))]
-    out += ['{} · {} · {} {}: {:.0f} → {:.0f} ({:+.0f})'.format(*r, r[5] - r[4]) for r in changes(a, b)[:CHANGES]]
+    for name, priority in a['priorities'].items():
+        other = b['priorities'].get(name, priority)
+        if other != priority:
+            out.append('Aviso: {} tiene prioridad {} en A y {} en B. El orden de creación puede haber cambiado, '
+                       'y el número puede ser de otro hilo.'.format(name, priority, other))
+    for phase, name, k, cause, va, vb in changes(a, b)[:CHANGES]:
+        roles = ' → '.join(dict.fromkeys((a['roles'][name], b['roles'][name])))
+        out.append('{} · {} [{}] · {} {}: {:.0f} → {:.0f} ({:+.0f})'.format(phase, roles, name, k, cause, va, vb, vb - va))
+    out += only_in(a, b, 'A') + only_in(b, a, 'B')
     return '\n'.join(out) + '\n'
 
 

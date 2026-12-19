@@ -73,6 +73,7 @@ static void *worker(void *arg) {
     char name[16];
     snprintf(name, sizeof name, "worker%ld", (long)(intptr_t)arg);
     prof_thread_name(name);
+    if (!arg) prof_guest_thread(115, 44);
     for (int f = 0; f < g_rounds; f++) {
         pthread_barrier_wait(&bar);
         work_unit();
@@ -80,7 +81,7 @@ static void *worker(void *arg) {
     return NULL;
 }
 
-typedef struct { uint64_t zones, accs, acc_calls, counters, frames, records, samples, stack_recs; uint32_t threads, sites, modules; int ok; } Counts;
+typedef struct { uint64_t zones, accs, acc_calls, counters, frames, records, samples, stack_recs; uint32_t threads, sites, modules, guests; int ok; } Counts;
 
 static Counts read_file(const char *path) {
     Counts c = {0};
@@ -94,13 +95,21 @@ static Counts read_file(const char *path) {
     memcpy(&nsites, h + 56, 4);
     memcpy(&nthreads, h + 60, 4);
     memcpy(&nchunks, h + 64, 4);
-    CHECK(version == 1 && recsize == sizeof(ProfRec), "version %u rec %u", version, recsize);
+    CHECK(version == 2 && recsize == sizeof(ProfRec), "version %u rec %u", version, recsize);
     for (uint32_t i = 0; i < nsites; i++) {
         uint32_t id; uint16_t len; char buf[256];
         assert(fread(&id, 4, 1, f) == 1 && fread(&len, 2, 1, f) == 1 && len < sizeof buf && fread(buf, 1, len, f) == len);
     }
-    unsigned char th[48];
-    for (uint32_t i = 0; i < nthreads; i++) assert(fread(th, 1, sizeof th, f) == sizeof th);
+    unsigned char th[52];
+    for (uint32_t i = 0; i < nthreads; i++) {
+        assert(fread(th, 1, sizeof th, f) == sizeof th);
+        uint32_t number, prio;
+        memcpy(&number, th + 4, 4);
+        memcpy(&prio, th + 48, 4);
+        bool guest = !strcmp((char *)th + 16, "hilo-115");
+        CHECK(number == (guest ? 115 : 0) && prio == (guest ? 44 : 0), "thread %s: number %u priority %u", th + 16, number, prio);
+        c.guests += guest;
+    }
     uint32_t nmodules;
     memcpy(&nmodules, h + 68, 4);
     unsigned char mod[24 + 4 + 196];
@@ -190,6 +199,7 @@ int main(void) {
     Counts c;
     run_capture(ROUNDS, &c);
     CHECK(c.ok, "file %s", prof_last_file());
+    CHECK(c.guests == 1, "guest threads %u", c.guests);
     printf("capture 1: %llu events, %u threads, %u sites: zones %llu, acc %llu (calls %llu), counters %llu, frames %llu\n",
            (unsigned long long)c.records, c.threads, c.sites, (unsigned long long)c.zones, (unsigned long long)c.accs,
            (unsigned long long)c.acc_calls, (unsigned long long)c.counters, (unsigned long long)c.frames);

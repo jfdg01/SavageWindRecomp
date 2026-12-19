@@ -84,7 +84,7 @@ static KThread *handle_close(uint32_t h) {
 static KThread *g_syncwaiters;
 
 static void prof_wake(const KThread *t) {
-    if (prof_enabled()) prof_put(PROF_WAKE, 0, prof_ticks(), 0, t->handle);
+    if (prof_enabled()) prof_put(PROF_WAKE, 0, prof_ticks(), 0, t->id);
 }
 
 static void wake(KThread *t) {
@@ -638,11 +638,7 @@ static void *thread_main(void *arg) {
     KThread *t = arg;
     t_cur = t;
     if (t->id == 1) plat_thread_elevate();
-    {
-        char pn[32];
-        snprintf(pn, sizeof pn, "guest-%x", t->handle);
-        prof_thread_name(pn);
-    }
+    prof_guest_thread((uint32_t)t->id, (uint32_t)t->base_prio);
     crash_handler_install();
     rt_set_fpcr(0);
     core_acquire(t);

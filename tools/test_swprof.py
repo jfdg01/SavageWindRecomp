@@ -18,14 +18,15 @@ TPM = 1000  # ticks per ms: the header's two clocks run 1000 ticks per 1e6 ns
 
 
 def build(sites, threads, records, modules=()):
-    """sites {id: name}; threads [name]; records [(thread, t0, t1, val, site, kind)] in ticks;
+    """sites {id: name}; threads [name or (name, number, priority)]; records [(thread, t0, t1, val, site, kind)] in ticks;
     modules [(base, size, bias, kind, name)]."""
     body = b''
     for sid, name in sites.items():
         n = name.encode()
         body += struct.pack('<IH', sid, len(n)) + n
-    for i, name in enumerate(threads):
-        body += swprof.THREAD.pack(i, 0, 100 + i, name.encode())
+    for i, thread in enumerate(threads):
+        name, number, priority = (thread, 0, 0) if isinstance(thread, str) else thread
+        body += swprof.THREAD.pack(i, number, 100 + i, name.encode(), priority)
     for base, size, bias, kind, name in modules:
         body += swprof.MODULE.pack(base, size, bias, kind, name.encode())
     by_thread = {}
@@ -37,7 +38,7 @@ def build(sites, threads, records, modules=()):
         for _, a, b, val, site, kind in recs:
             chunks += swprof.REC.pack(a, b, val, site, kind)
     end_ticks = max(r[2] for r in records) + 10
-    header = swprof.HEADER.pack(b'SWPROF01', 1, swprof.REC.size, 0, 0, end_ticks, end_ticks * 1000000 // TPM,
+    header = swprof.HEADER.pack(b'SWPROF01', swprof.VERSION, swprof.REC.size, 0, 0, end_ticks, end_ticks * 1000000 // TPM,
                                 1700000000, len(sites), len(threads), len(by_thread), len(modules))
     return header + body + chunks
 
@@ -68,6 +69,18 @@ class SwprofTest(unittest.TestCase):
         self.path = os.path.join(self.dir.name, 'x.swprof')
         with open(self.path, 'wb') as fh:
             fh.write(build(sites, ['main', 'render'], recs))
+
+    def test_reads_the_number_and_priority_of_a_guest_thread(self):
+        with open(self.path, 'wb') as fh:
+            fh.write(build({}, ['vsync', ('hilo-115', 115, 44)], [(0, 0, 0, 0, 0, swprof.FRAME)]))
+        self.assertEqual(swprof.Capture(self.path).guests, {1: (115, 44)})
+
+    def test_rejects_a_version_1_capture(self):
+        with open(self.path, 'r+b') as fh:
+            fh.seek(8)
+            fh.write(struct.pack('<I', 1))
+        with self.assertRaisesRegex(SystemExit, 'version 1'):
+            swprof.Capture(self.path)
 
     def test_reads_the_file(self):
         cap = swprof.Capture(self.path)

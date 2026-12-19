@@ -25,7 +25,8 @@ import subprocess
 import sys
 
 HEADER = struct.Struct('<8sIIQQQQQIIII')
-THREAD = struct.Struct('<IIQ32s')
+THREAD = struct.Struct('<IIQ32sI')
+VERSION = 2
 CHUNK = struct.Struct('<II')
 REC = struct.Struct('<QQQII')
 MODULE = struct.Struct('<QQQI196s')
@@ -51,7 +52,7 @@ class Capture:
         with open(path, 'rb') as f:
             data = f.read()
         (magic, version, recsize, t0, n0, t1, n1, unix0, nsites, nthreads, nchunks, nmodules) = HEADER.unpack_from(data, 0)
-        if magic != b'SWPROF01' or version != 1 or recsize != REC.size:
+        if magic != b'SWPROF01' or version != VERSION or recsize != REC.size:
             raise SystemExit(f'{path}: not a capture this tool reads (magic {magic!r}, version {version})')
         self.path = path
         self.unix_start = unix0
@@ -63,10 +64,13 @@ class Capture:
             self.sites[sid] = data[pos:pos + ln].decode('utf-8', 'replace')
             pos += ln
         self.threads = []
-        for _ in range(nthreads):
-            _, _, tid, name = THREAD.unpack_from(data, pos)
+        self.guests = {}
+        for ti in range(nthreads):
+            _, number, tid, name, priority = THREAD.unpack_from(data, pos)
             pos += THREAD.size
             self.threads.append((name.split(b'\0')[0].decode('utf-8', 'replace') or 'thread', tid))
+            if number:
+                self.guests[ti] = (number, priority)
         self.modules = []  # (base, size, bias, kind, name)
         for _ in range(nmodules):
             base, size, bias, kind, name = MODULE.unpack_from(data, pos)

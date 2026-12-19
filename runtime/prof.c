@@ -10,7 +10,8 @@
 //            plat_now_ns at start and stop: the tool derives the counter's rate), u64 unix seconds at start,
 //            u32 sites, threads, chunks, u32 reserved
 //   sites    per site: u32 id, u16 length, name
-//   threads  per thread: u32 index, u32 reserved, u64 os thread id, char name[32]
+//   threads  per thread: u32 index, u32 guest thread number (0: a runtime thread), u64 os thread id,
+//            char name[32], u32 guest thread priority at its start
 //   modules  (the header's last u32 says how many) per module: u64 base, size, bias, u32 kind, char name[196]
 //   chunks   per chunk: u32 thread, u32 records, then the records
 #include "prof.h"
@@ -35,7 +36,7 @@
 
 #define CHUNK_RECS 8192  // 256 KB
 #define MAX_THREADS 256
-#define FILE_VERSION 1
+#define FILE_VERSION 2
 
 int g_prof_on;
 uint32_t g_prof_gen = 1;
@@ -43,6 +44,7 @@ static atomic_uint g_prof_seq;
 static atomic_ullong g_prof_frame;
 __thread ProfCursor *t_prof;
 static __thread char t_name[32];
+static __thread uint32_t t_number, t_prio;
 
 enum { IDLE, CAPTURING, WRITING };
 static atomic_int state;
@@ -64,6 +66,7 @@ static struct ProfThread {
     ProfCursor c;
     ProfAcc acc;
     char name[32];
+    uint32_t number, prio;
     uint64_t tid;
     bool owned;
 } *threads;
@@ -99,8 +102,21 @@ void prof_thread_name(const char *name) {
     prof_sampler_register_thread();
     snprintf(t_name, sizeof t_name, "%s", name ? name : "");
     pthread_mutex_lock(&registry_lock);
-    if (t_prof) snprintf(threads[t_prof->thread].name, sizeof threads[0].name, "%s", t_name);
+    if (t_prof) {
+        struct ProfThread *t = &threads[t_prof->thread];
+        snprintf(t->name, sizeof t->name, "%s", t_name);
+        t->number = t_number;
+        t->prio = t_prio;
+    }
     pthread_mutex_unlock(&registry_lock);
+}
+
+void prof_guest_thread(uint32_t number, uint32_t prio) {
+    char name[32];
+    snprintf(name, sizeof name, "hilo-%u", number);
+    t_number = number;
+    t_prio = prio;
+    prof_thread_name(name);
 }
 
 // ---- names made at run time: copied, deduplicated by a hash table (open addressing)
@@ -162,6 +178,8 @@ static ProfCursor *claim_cursor(uint32_t gen) {
             threads[i].owned = true;
             threads[i].tid = plat_thread_id();
             snprintf(threads[i].name, sizeof threads[i].name, "%s", t_name[0] ? t_name : "thread");
+            threads[i].number = t_number;
+            threads[i].prio = t_prio;
             t_prof = &threads[i].c;
             t_prof->thread = i;
             t_prof->acc = &threads[i].acc;
@@ -429,9 +447,10 @@ static void *writer_main(void *arg) {
         for (unsigned i = 0; i < MAX_THREADS; i++) {
             if (threads[i].c.gen != prof_generation()) continue;
             put32(f, map[i]);
-            put32(f, 0);
+            put32(f, threads[i].number);
             put64(f, threads[i].tid);
             fwrite(threads[i].name, 1, sizeof threads[i].name, f);
+            put32(f, threads[i].prio);
         }
         for (int i = 0; i < nmod; i++) {
             put64(f, modules[i].base);
