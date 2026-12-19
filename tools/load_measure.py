@@ -334,7 +334,7 @@ def game_env(run_dir, changes, port):
     env.update(SAVAGEWIND_NO_LAUNCHER='1', SAVAGEWIND_SAVE_DIR=copy_save(run_dir), SAVAGEWIND_LOG_TIME='1',
                SAVAGEWIND_SETTINGS=write_ini(run_dir, changes), SAVAGEWIND_CONTROL=str(port), SAVAGEWIND_CACHE_DIR=CACHE,
                SAVAGEWIND_MEASURE=run_dir, SAVAGEWIND_SCRIPT_CLOCK='1', SAVAGEWIND_INPUT=perf_routes.CONTINUE,
-               SAVAGEWIND_TEST_TIME=HOUR)
+               SAVAGEWIND_TEST_TIME=HOUR, SAVAGEWIND_HIDDEN='1')
     return env
 
 
