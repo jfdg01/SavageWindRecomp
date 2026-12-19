@@ -1,5 +1,7 @@
 # Los fps cambian la espera total
 
+Los datos son de un ejecutable con [la espera al sonido](fases.md#la-espera-al-sonido), quitada en el viaje actual.
+
 | Espera total | 30 fps | 60 fps | Sin tope (~200 fps) |
 |---|---|---|---|
 | Viaje, segunda vuelta | 9.4 s | 8.9 s | 17.4 s |

@@ -1,8 +1,9 @@
 # En qué se va el tiempo de un viaje
 
-- **Un viaje rápido tarda unos 8.9 s, y casi todo es pantalla de carga.** En frío tarda unos 9.5 s. Los datos están en [`medir.md`](medir.md#el-ruido).
-- **La primera mitad de la pantalla de carga no carga nada.** El juego dibuja el mundo viejo detrás de la pantalla, con ~5000 draws por frame, y los hilos de carga esperan parados. Es el objetivo más grande.
-- **Esa fase acaba cuando calla el sonido del mundo viejo.** Sin esa espera, un viaje tarda 3.4 s menos a 60 fps. Los datos están en [La espera al sonido](#la-espera-al-sonido), y el cambio va en #30.
+- **Un viaje rápido a 60 fps tarda unos 5 s.** Son datos de una pasada, en [El viaje sin la espera](#el-viaje-sin-la-espera). La medida con intervalo va en #31.
+- **La espera al sonido del mundo viejo está quitada**, y la pantalla negra sube de golpe. Con la espera, un viaje tarda unos 8.9 s.
+- **La espera a la pantalla negra se queda.** Sin ella se ve cómo el juego desmonta el mundo viejo.
+- Las conclusiones de abajo, la línea de tiempo y la tabla de los hilos son de un ejecutable con la espera al sonido.
 - **El fundido de la música se alarga con los fps**: 2.2 s a 30 fps, 4.4 s a 60 y 8.8 s a 120. Por eso la fase dura más sin tope.
 - **La carga del destino dura 2–2.5 s**, con tope y sin él.
 - **Durante la mitad de la pantalla de carga ningún hilo trabaja**, y la GPU está casi parada. La espera más larga es la del sonido.
@@ -57,10 +58,21 @@ Una ejecución por caso, con 13 viajes a 60 fps y sin tope, y 4 a 30 y a 120 fps
 - **La espera a las vallas de la GPU no la cierra**: idea descartada. B no toca la GPU, y la fase acaba con el negro.
 - **Un número fijo de frames no la cierra**: idea descartada. Son 68 frames a 30 fps y 1058 a 120.
 
-### Sin medir
+### El viaje sin la espera
 
-- Cómo suena la música en B, la del origen y la del destino.
-- La fase en una muerte o en la entrada a un santuario.
+A es el commit `7089742`. B es el mismo con los parches `travel_sound_wait` y `travel_black` de `tools/patches.py`. Una pasada por versión a 60 fps, sin intervalo: orienta, y no decide. La pasada de viajes de A corrió con otra carga en la máquina. Datos en `build/loads/sin-espera`.
+
+| Espera total a 60 fps | A (ms) | B (ms) |
+|---|---|---|
+| Continuar | 7951 | 6484 |
+| Seis viajes | 7673–9336 | 4219–5401 |
+| El viaje a Rito del vídeo, con ventana | 8635 | 4368 |
+| Muerte | 4309 | 4238 |
+| Entrada a un santuario | 18386 | 17053 |
+
+- **La muerte no gana nada**, y el santuario gana ~1.3 s de pantalla de carga. El resto del santuario son sus animaciones: ~14 s fuera de la pantalla de carga.
+- **La prueba de viaje pasa con B.** Datos en `build/loads/sin-espera-prueba`.
+- **La música del origen no se queda.** En la grabación de B el sonido cae a silencio en cada carga, y vuelve en el destino.
 
 ## La línea de tiempo
 
