@@ -251,7 +251,10 @@ static void *run(void *arg) {
             atomic_store_explicit(&asleep, 1, memory_order_seq_cst);
             // checked here too: rec_stop broadcasts cv_work with nothing published, so head would not move
             while ((h = atomic_load_explicit(&head_end.v, memory_order_seq_cst)) == t &&
-                   !atomic_load_explicit(&rec_stopping, memory_order_seq_cst)) pthread_cond_wait(&cv_work, &mu);
+                   !atomic_load_explicit(&rec_stopping, memory_order_seq_cst)) {
+                SW_ZONE("recorder idle");
+                pthread_cond_wait(&cv_work, &mu);
+            }
             atomic_store_explicit(&asleep, 0, memory_order_relaxed);
             pthread_mutex_unlock(&mu);
             ADD(r_wakeups, 1);

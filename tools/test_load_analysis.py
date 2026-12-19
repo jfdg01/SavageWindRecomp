@@ -80,6 +80,26 @@ class Analysis(unittest.TestCase):
         self.assertEqual(res['phases'][2]['threads'][('presenta', 'guest-1')][('espera', la.TIMEOUT)], 1)
         self.assertIn('el final: guest-1 5.00 ← guest-2 4.00 ← guest-2 lo despierta vsync 10.00', la.report(res))
 
+    def test_runtime_waits_have_a_cause(self):
+        sites = {1: 'load phase', 2: 'queue idle', 3: 'recorder idle', 4: 'present idle', 5: 'nvnSyncWait',
+                 6: 'queue wait'}
+        ms = lambda v: int(v * TPM)
+        zone = lambda th, a, b, site: (th, ms(a), ms(b), 0, site, swprof.ZONE)
+        recs = [(0, ms(t), v, 0, 1, swprof.COUNTER) for t, v in ((0, 1), (10, 2), (30, 3))]
+        recs += [zone(0, 0, 40, 2), zone(1, 0, 40, 3), zone(2, 0, 40, 4), zone(3, 0, 40, 5), zone(3, 5, 25, 6)]
+        for t in range(40):
+            for th in range(4):
+                recs += [(th, ms(t), 100 + th, 0, 0, swprof.SAMPLE | (1 << 8)), (th, LIBC, 0, 0, 0, swprof.STACK)]
+        folder = os.path.join(self.dir.name, 'w')
+        os.makedirs(folder)
+        with open(os.path.join(folder, la.CAPTURE), 'wb') as f:
+            f.write(build(sites, ['nvn-queue', 'vk-record', 'present', 'guest-1'], recs,
+                          [(LIBC, 0x1000, 0, swprof.MOD_OTHER, 'libc')]))
+        threads = {name: counts for (_, name), counts in self.screen(la.analyse(folder))['threads'].items()}
+        for name in ('nvn-queue', 'vk-record', 'present'):
+            self.assertEqual(threads[name], {('espera', 'sin trabajo'): 20})
+        self.assertEqual(threads['guest-1'], {('espera', 'cola de comandos'): 15, ('espera', 'GPU'): 5})
+
     def test_report_names_no_game_data(self):
         text = la.report(self.res)
         self.assertIn('descomprime Yaz0 [guest-1]', text)

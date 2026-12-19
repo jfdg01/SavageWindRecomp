@@ -288,7 +288,10 @@ static void *queue_thread(void *arg) {
     control_prof_thread("render");
     pthread_mutex_lock(&g_q_lock);
     for (;;) {
-        while (g_q_done == g_q_put && !atomic_load_explicit(&q_stopping, memory_order_acquire)) pthread_cond_wait(&g_q_work, &g_q_lock);
+        while (g_q_done == g_q_put && !atomic_load_explicit(&q_stopping, memory_order_acquire)) {
+            SW_ZONE("queue idle");
+            pthread_cond_wait(&g_q_work, &g_q_lock);
+        }
         if (atomic_load_explicit(&q_stopping, memory_order_acquire)) break;  // (exit) window gone; the rest go unrun
         QOp o = g_q[g_q_done % QCAP];
         pthread_mutex_unlock(&g_q_lock);
@@ -310,6 +313,7 @@ static void *queue_thread(void *arg) {
 // (g_q_lock held; returns with it held) until done(): the guest thread's core let go meanwhile
 static void queue_block(bool (*done)(uint64_t), uint64_t arg) {
     while (!done(arg) && !atomic_load_explicit(&q_stopping, memory_order_acquire)) {
+        SW_ZONE("queue wait");
         pthread_mutex_unlock(&g_q_lock);
         kernel_host_work_begin();
         pthread_mutex_lock(&g_q_lock);

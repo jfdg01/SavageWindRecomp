@@ -2731,7 +2731,10 @@ static void *present_thread(void *arg) {
     prof_thread_name("present");
     pthread_mutex_lock(&pres_m);
     for (;;) {
-        while (!presq_n && !atomic_load_explicit(&pres_stopping, memory_order_acquire)) pthread_cond_wait(&pres_cv, &pres_m);
+        while (!presq_n && !atomic_load_explicit(&pres_stopping, memory_order_acquire)) {
+            SW_ZONE("present idle");
+            pthread_cond_wait(&pres_cv, &pres_m);
+        }
         if (atomic_load_explicit(&pres_stopping, memory_order_acquire)) {  // (exit) window gone; nothing to present
             presq_head = 0, presq_n = 0;  // (vk_present_idle and present_wait_room wait on these)
             pthread_cond_broadcast(&pres_cv);

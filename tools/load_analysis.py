@@ -17,6 +17,7 @@ UNKNOWN = 'sin causa'
 SYSTEM = 'en el sistema'
 TIMEOUT = 'su plazo'
 LATE = 'tarda en despertar'
+IDLE = 'sin trabajo'
 KERNEL_ZONES = ('kernel wait', 'kernel wait (handles)')
 UNEXPLAINED = (UNKNOWN, SYSTEM)
 NO_ZONE = 'sin zona'
@@ -25,7 +26,8 @@ WORK, WAIT = 'trabajo', 'espera'
 WAITS = {'file read': 'disco', 'core wait': 'ficha de núcleo', 'guest sleep': 'duerme', 'gpu_wait': 'GPU',
          'nvnSyncWait': 'GPU', 'present pace': 'ritmo de frames', 'kernel wait': UNKNOWN,
          'kernel wait (handles)': UNKNOWN, 'wait for recorder submit': 'grabador', 'recorder drain': 'grabador',
-         'recorder ring full': 'grabador'}
+         'recorder ring full': 'grabador', 'queue wait': 'cola de comandos', 'queue idle': IDLE, 'recorder idle': IDLE,
+         'present idle': IDLE}
 KNOWN_WAITS = set(WAITS.values()) - {UNKNOWN}
 STACK_WAITS = {'core_acquire': 'ficha de núcleo', 'vk_wait_seq': 'GPU', 'guest_sleep': 'duerme'}
 ROLES = {'file read': 'lee disco', 'yaz0': 'descomprime Yaz0', 'astc decode': 'descodifica ASTC',
