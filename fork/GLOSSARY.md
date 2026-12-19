@@ -30,10 +30,6 @@ _Evita_: tiempo de carga
 La parte de la espera total en la que el juego muestra su pantalla con el consejo.
 _Evita_: tiempo de carga
 
-**Fase del mundo viejo**:
-La parte de la pantalla de carga en la que el juego aún dibuja el mundo de origen.
-_Evita_: descarga del mundo, fundido
-
 **Viaje instantáneo**:
 Un viaje rápido en el que el jugador cierra el mapa y ya controla a Link en el destino. Su espera total es solo el trabajo de cargar el destino, sin fundidos ni animaciones.
 _Evita_: teletransporte instantáneo, carga instantánea

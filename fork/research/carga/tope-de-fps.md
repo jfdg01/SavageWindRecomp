@@ -6,7 +6,7 @@
 | Continuar | 12.0 s | 7.2–7.5 s | 4.6 s |
 
 - **Para un viaje, 60 fps está cerca del mínimo.** Bajar el tope a 30 fps durante la carga la alarga: idea descartada.
-- **Sin tope, el viaje tarda más porque la música del mundo viejo tarda más en apagarse.** El tiempo de más cae en la fase del mundo viejo, y sin esa espera el viaje baja de ~18 s a ~4.7 s. Los datos están en [`fases.md`](fases.md#la-espera-al-sonido). Los frames de más son una consecuencia: cada uno cuesta lo mismo, y hay 6.6 veces más.
+- **Sin tope, el viaje tarda más porque la música del mundo viejo tarda más en apagarse.** El tiempo de más cae mientras el juego aún dibuja el mundo viejo, y sin esa espera el viaje baja de ~18 s a ~4.7 s. Los datos están en [`fases.md`](fases.md#la-espera-al-sonido). Los frames de más son una consecuencia: cada uno cuesta lo mismo, y hay 6.6 veces más.
 - **Sin tope, el hilo principal espera a `nvn-queue` más que a la GPU**: 4.2 s a la cola de comandos y 1.4 s a la GPU en la pantalla de carga. A 60 fps las dos suman menos de 0.1 s. La tabla está en [`fases.md`](fases.md#los-hilos-en-la-pantalla-de-carga).
 - **Los MB subidos a la GPU crecen con los frames, y no con la carga**: ~1.1 MB por frame, del anillo de `vk_transient` (`runtime/nvn/vulkan/exec.c`).
 - **Quitar las fichas de núcleo** (`SAVAGEWIND_CORES=0`) no arregla el viaje sin tope: idea descartada.

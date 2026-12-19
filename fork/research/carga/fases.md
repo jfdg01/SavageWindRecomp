@@ -16,7 +16,7 @@
 
 ## La espera al sonido
 
-Una máquina de 27 pasos en el hilo principal (`7000c3fce4`, con el paso en `0x7001e11da4`) cambia de mundo. La fase del mundo viejo es su paso 4, que espera dos cosas:
+Una máquina de 27 pasos en el hilo principal (`7000c3fce4`, con el paso en `0x7001e11da4`) cambia de mundo. El juego dibuja el mundo viejo durante su paso 4, que espera dos cosas:
 
 - la pantalla negra del juego, detrás de la pantalla de carga, está arriba del todo: ~1 s;
 - el gestor de sonido (objeto de `0x7001e95920`) tiene apagado el bit 2 de `+0x238`. `70015516dc` lo enciende al empezar el paso. `7001551048` lo apaga cuando no queda música y callan dos grupos de sonidos.
