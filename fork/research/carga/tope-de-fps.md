@@ -7,7 +7,8 @@ Los datos son de un ejecutable con [la espera al sonido](fases.md#la-espera-al-s
 | Viaje, segunda vuelta | 9.4 s | 8.9 s | 17.4 s |
 | Continuar | 12.0 s | 7.2–7.5 s | 4.6 s |
 
-- **Continuar depende de los fps por un trabajo de dibujo que avanza un paso por frame.** La pantalla de carga espera a que acabe, y eso cuesta unos 105 frames: 1.8 s a 60 fps y 3.4 s a 30 fps. La prueba está en [El trabajo por etapas de Continuar](#el-trabajo-por-etapas-de-continuar).
+- **Calcular los colores del agua en un frame quita 1.8 s de Continuar a 60 fps y 3.3 s a 30 fps.** El juego original hace un paso por frame, y la pantalla de carga lo espera. Los viajes no cambian. Los datos están en [Los colores del agua en un frame](#los-colores-del-agua-en-un-frame).
+- **Continuar sigue más lento a 30 fps**: 6.3 s, y 3.7 s a 60 fps.
 - **Para un viaje, 60 fps está cerca del mínimo.** Bajar el tope a 30 fps durante la carga la alarga: idea descartada.
 - **Sin tope, el viaje tarda más porque la música del mundo viejo tarda más en apagarse.** El tiempo de más cae mientras el juego aún dibuja el mundo viejo, y sin esa espera el viaje baja de ~18 s a ~4.7 s. Los datos están en [`fases.md`](fases.md#la-espera-al-sonido). Los frames de más son una consecuencia: cada uno cuesta lo mismo, y hay 6.6 veces más.
 - **Sin tope, el hilo principal espera a `nvn-queue` más que a la GPU**: 4.2 s a la cola de comandos y 1.4 s a la GPU en la pantalla de carga. A 60 fps las dos suman menos de 0.1 s. La tabla está en [`fases.md`](fases.md#los-hilos-en-la-pantalla-de-carga).
@@ -30,13 +31,32 @@ Los trabajos empiezan antes de esa espera. Sin tope acaban antes de que empiece,
 | 60 fps | 5242 | 3473 | -1769 | -1788 a -1750 | 107 |
 | 30 fps | 8654 | 5221 | -3433 | -3520 a -3346 | 103 |
 
-El ahorro es el doble a 30 fps, con los mismos frames: el juego cuenta frames, y no tiempo. B no es un cambio válido, porque nadie miró la imagen sin ese trabajo. Hacerlo en menos frames va en #33.
+El ahorro es el doble a 30 fps, con los mismos frames: el juego cuenta frames, y no tiempo. B no es un cambio válido, porque deja sin calcular los colores del agua.
 
 **El paso de tiempo del juego no influye.** Con 60 fps y `SAVAGEWIND_DEBUG_FIXED_STEP=30`, la pantalla de carga dura 5238 ms, y sin esa variable 5197 ms, en una pasada. La diferencia cabe en el ruido. Datos en `build/loads/continuar-1` (#15).
 
+## Los colores del agua en un frame
+
+Los dos trabajos calculan el color de cada material de agua: `700147d2b4` hace 88 y `700147d590` hace 56. Cada color es un dibujo de 1x1 y su lectura. Ningún dibujo usa el resultado de otro.
+
+**Las tablas son iguales byte a byte.** Son 3 arranques por caso a 30 fps y 3 a 60 fps, con un ejecutable de diagnóstico y un script de una sola vez sobre `tools/load_measure.py`. A (`WC_ORIG=1`) usa el método del juego, y B lanza todos los dibujos en un frame. Los 12 arranques dan las mismas dos tablas. A 60 fps, B acaba los dos trabajos en 3 frames, y A en unos 290. La GPU es una RTX 3090 con el driver 595.112.07. Datos en `build/loads/p33/tablas` (#33). El intervalo es el de la t de Student sobre las diferencias por arranque.
+
+| Continuar, espera total | A (ms) | B (ms) | Diferencia (ms) | Intervalo |
+|---|---|---|---|---|
+| 60 fps | 5507 | 3734 | -1773 | -2097 a -1448 |
+| 30 fps | 9590 | 6279 | -3311 | -3439 a -3183 |
+
+**La medida de carga lo confirma.** A es el ejecutable sin el cambio y B el que lo lleva, con `tools/load_measure.py A B --mode warm --boots 1` a 60 fps. B pasa la prueba de viaje. Datos en `build/loads/p33/ab2` (#33).
+
+| Espera total | A (ms) | B (ms) |
+|---|---|---|
+| Continuar | 5519 | 3600 |
+| Viaje, segunda vuelta, media de 4 | 4564 | 4547 |
+
 ## Sin medir
 
-- Qué calcula el trabajo por etapas, y cómo se ve el mundo sin él: #33.
+- El agua de cerca, en pantalla: las capturas no la tienen en primer plano. La prueba es la igualdad de las tablas.
+- Los colores del agua en un frame con otra GPU u otro driver.
 - Los otros ~215 frames de Continuar a 30 fps y ~280 a 60 fps, que B no quita.
 - 90 o 120 fps solo durante la pantalla de carga.
 - El efecto de las fichas de núcleo a 60 fps, en una sola comparación. Dos medidas distintas dan 8384 ms sin fichas y 8923 con fichas.
