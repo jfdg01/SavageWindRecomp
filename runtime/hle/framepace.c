@@ -398,8 +398,17 @@ static float menu_speed_mult(void) {
     return speed / 100.0f;
 }
 
+static void respawn_fade_skip(void) {
+    uint64_t black = screen_at(0x4e);
+    if (!black || VF(uint8_t, black, 0xfe) != 3 || strcmp(event_name(), "Demo025_0")) return;
+    uint64_t layout = VF(uint64_t, black, 0x30);
+    uint64_t fade = layout ? VF(uint64_t, layout, 0x68) : 0;
+    if (fade && VF(float, fade, 0x50)) VF(float, fade, 0x50) = 1e6f;
+}
+
 void framepace_presented(uint64_t t, bool on_grid) {
     load_watch(t);
+    respawn_fade_skip();
     if (!framepace_on()) return;
     static uint64_t prev;
     static double smooth;
