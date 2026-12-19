@@ -1,6 +1,7 @@
 // tools/test_update_appimage.py builds this: the AppImage update on its own, without the game.
 // usage: test_update_appimage <check|apply|back> <work folder> <current version>; prints key=value lines.
 #include "../runtime/update_appimage.h"
+#include "test_log_stub.h"
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
