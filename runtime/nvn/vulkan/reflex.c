@@ -32,6 +32,7 @@
 #include <string.h>
 
 #include "vk.h"
+#include "../../prof.h"
 #include "../../framepace.h"
 #include "../../settings.h"
 #include "../output_scale.h"
@@ -226,7 +227,8 @@ uint64_t backend_frame_start(void) {
     for (int waited = 0; wait; waited += 5) {
         VkSemaphoreWaitInfo wi = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO, .semaphoreCount = 1, .pSemaphores = &sleep_sem,
                                   .pValues = &wait};
-        VkResult r = vkWaitSemaphores(g_vk.dev, &wi, 5000000ull);
+        VkResult r;
+        { SW_WAIT("reflex sleep"); r = vkWaitSemaphores(g_vk.dev, &wi, 5000000ull); }
         if (r != VK_TIMEOUT) { paced = r == VK_SUCCESS; break; }
         vk_swapchain_lock();
         bool gone = lat_sc != sc;

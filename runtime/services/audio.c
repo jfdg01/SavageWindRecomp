@@ -681,6 +681,7 @@ static void *renderer_tick(void *arg) {
         int frame_bytes = (int)(N * ch * sizeof(float));
         if (r->stream) {
             while (SDL_GetAudioStreamQueued(r->stream) >= target && !r->quit) {
+                SW_WAIT("audio output");
                 struct timespec ts = {0, 1000000};
                 nanosleep(&ts, NULL);
             }
@@ -688,7 +689,7 @@ static void *renderer_tick(void *arg) {
             clock_gettime(CLOCK_MONOTONIC, &now);
             uint64_t t = now.tv_sec * 1000000000ull + now.tv_nsec;
             if (!next) next = t;
-            if (next > t) { struct timespec ts = {0, (long)(next - t)}; nanosleep(&ts, NULL); }
+            if (next > t) { struct timespec ts = {0, (long)(next - t)}; SW_WAIT("audio output"); nanosleep(&ts, NULL); }
             next += (uint64_t)N * 1000000000ull / r->sample_rate;
         }
         pthread_mutex_lock(&r->lock);
@@ -1652,7 +1653,7 @@ static void *audout_thread(void *arg) {
         uint64_t size = 0, tag = 0, data = 0;
         if (a->state == 0 && a->queued) { size = a->sizes[0]; tag = a->tags[0]; data = a->datas[0]; }
         pthread_mutex_unlock(&a->lock);
-        if (!size) { struct timespec ts = {0, 1000000}; nanosleep(&ts, NULL); continue; }
+        if (!size) { struct timespec ts = {0, 1000000}; SW_WAIT("audio out idle"); nanosleep(&ts, NULL); continue; }
         uint64_t frames = size / (2 * ch);
         if (a->stream) {
             apply_gain(a->stream);
@@ -1679,10 +1680,11 @@ static void *audout_thread(void *arg) {
                     SDL_PutAudioStreamData(a->stream, (const void *)(uintptr_t)data, (int)size);
                 }
             }
-            while (SDL_GetAudioStreamQueued(a->stream) > target && !a->quit) { struct timespec ts = {0, 1000000}; nanosleep(&ts, NULL); }
+            while (SDL_GetAudioStreamQueued(a->stream) > target && !a->quit) { struct timespec ts = {0, 1000000}; SW_WAIT("audio output"); nanosleep(&ts, NULL); }
         } else {
             uint64_t ns = frames * 1000000000ull / (a->rate ? a->rate : 48000);
             struct timespec ts = {(time_t)(ns / 1000000000ull), (long)(ns % 1000000000ull)};
+            SW_WAIT("audio output");
             nanosleep(&ts, NULL);
         }
         if (a->wav && data) { fwrite((const void *)(uintptr_t)data, 1, size, a->wav); a->wav_bytes += (uint32_t)size; }

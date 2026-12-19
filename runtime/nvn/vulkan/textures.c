@@ -1775,7 +1775,7 @@ static void *enl_thread(void *arg) {
     for (;;) {
         EnlJob *j = enl_jobs;
         while (j && (j->done || !j->plain)) j = j->next;
-        if (!j) { pthread_cond_wait(&enl_cond, &enl_lock); continue; }
+        if (!j) { SW_WAIT("sharper sheets idle"); pthread_cond_wait(&enl_cond, &enl_lock); continue; }
         uint8_t *plain = j->plain;
         j->plain = NULL;  // (taken)
         pthread_mutex_unlock(&enl_lock);

@@ -4,6 +4,8 @@ import csv
 import io
 import json
 import os
+import pathlib
+import re
 import struct
 import subprocess
 import sys
@@ -41,6 +43,20 @@ def build(sites, threads, records, modules=(), tail=10):
     header = swprof.HEADER.pack(b'SWPROF01', swprof.VERSION, swprof.REC.size, 0, 0, end_ticks, end_ticks * 1000000 // TPM,
                                 1700000000, len(sites), len(threads), len(by_thread), len(modules))
     return header + body + chunks
+
+
+class WaitListTest(unittest.TestCase):
+    def test_every_wait_of_the_runtime_has_a_cause(self):
+        marked = set()
+        for path in (pathlib.Path(__file__).resolve().parent.parent / 'runtime').rglob('*'):
+            if path.suffix not in ('.c', '.h', '.cpp', '.m', '.mm'):
+                continue
+            text = path.read_text(encoding='utf-8')
+            marked.update(re.findall(r'SW_WAIT\("([^"]+)"\)', text))
+            for site in re.findall(r'prof_wait_begin\(&(\w+)\)', text):
+                marked.update(re.findall(r'ProfSite ' + site + r' = \{"([^"]+)"', text))
+        self.assertIn('core wait', marked)
+        self.assertEqual(marked, set(swprof.WAITS))
 
 
 class SwprofTest(unittest.TestCase):
@@ -117,7 +133,7 @@ class SwprofTest(unittest.TestCase):
         slow = res['slow_frames'][0]
         self.assertEqual(slow['top'][0]['name'], 'worker/real work')
         self.assertAlmostEqual(slow['top'][0]['ms'], 10)
-        self.assertFalse({r['name'].rsplit('/', 1)[-1] for r in slow['top']} & swprof.WAIT_ZONES)
+        self.assertFalse({r['name'].rsplit('/', 1)[-1] for r in slow['top']} & set(swprof.WAITS))
         report = swprof.text_report(res, 10, 33.4).split('Slowest frames', 1)[1]
         self.assertIn('worker/real work', report)
         self.assertNotIn('guest sleep', report)

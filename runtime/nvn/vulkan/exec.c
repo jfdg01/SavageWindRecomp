@@ -1439,7 +1439,10 @@ static void *worker(void *a) {
     prof_thread_name("shader-worker");
     for (;;) {
         pthread_mutex_lock(&jobs_lock);
-        while (!jobs_head) pthread_cond_wait(&jobs_cond, &jobs_lock);
+        while (!jobs_head) {
+            SW_WAIT("shader worker idle");
+            pthread_cond_wait(&jobs_cond, &jobs_lock);
+        }
         Job *j = jobs_head;
         jobs_head = j->next;
         if (!jobs_head) jobs_tail = NULL;
@@ -1487,7 +1490,10 @@ static void *translator(void *a) {
     prof_thread_name("translator");
     for (;;) {
         pthread_mutex_lock(&tjobs_lock);
-        while (!tjobs_head) pthread_cond_wait(&tjobs_cond, &tjobs_lock);
+        while (!tjobs_head) {
+            SW_WAIT("translator idle");
+            pthread_cond_wait(&tjobs_cond, &tjobs_lock);
+        }
         Job *j = tjobs_head;
         tjobs_head = j->next;
         if (!tjobs_head) tjobs_tail = NULL;
@@ -5343,7 +5349,10 @@ static void *pipe_upgrader(void *a) {
     plat_thread_background();
     for (;;) {
         pthread_mutex_lock(&up_lock);
-        while (!up_head) pthread_cond_wait(&up_cond, &up_lock);
+        while (!up_head) {
+            SW_WAIT("pipe upgrade idle");
+            pthread_cond_wait(&up_cond, &up_lock);
+        }
         WarmPipe *w = up_head;
         up_head = w->up_next;
         if (!up_head) up_tail = NULL;
@@ -5426,7 +5435,10 @@ static bool warm_get(const ShaderInfo *vi, const ShaderInfo *fi, const PipeState
         *out = w;
         return true;
     }
-    while (atomic_load(&w->state) == 1) pthread_cond_wait(&warm_cond, &warm_lock);
+    while (atomic_load(&w->state) == 1) {
+        SW_WAIT("pipeline build");
+        pthread_cond_wait(&warm_cond, &warm_lock);
+    }
     pthread_mutex_unlock(&warm_lock);
     *out = w;
     return false;
@@ -7251,7 +7263,10 @@ static bool cs_get(const ShaderInfo *si, const uint32_t local[3], CsBuild **out)
         *out = c;
         return true;
     }
-    while (atomic_load(&c->state) == 1) pthread_cond_wait(&warm_cond, &warm_lock);
+    while (atomic_load(&c->state) == 1) {
+        SW_WAIT("pipeline build");
+        pthread_cond_wait(&warm_cond, &warm_lock);
+    }
     pthread_mutex_unlock(&warm_lock);
     *out = c;
     return false;

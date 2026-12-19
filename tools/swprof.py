@@ -34,9 +34,29 @@ MODULE = struct.Struct('<QQQI196s')
 ZONE, COUNTER, FRAME, ACC, GPU, SAMPLE, STACK, WAKE = 1, 2, 3, 4, 5, 6, 7, 8
 MOD_RUNTIME, MOD_GAME, MOD_OTHER = 1, 2, 3
 GPU_IDLE = '(gpu idle)'
-# zones in which a thread is waiting for something, not working: a sample inside one counts as waiting
-WAIT_ZONES = {'kernel wait', 'kernel wait (handles)', 'guest sleep', 'gpu_wait', 'present pace', 'wait for recorder submit',
-              'recorder drain', 'recorder ring full', 'queue wait', 'queue idle', 'recorder idle', 'present idle', 'audio wait'}
+UNKNOWN = 'sin causa'
+IDLE = 'sin trabajo'
+WAITS = {
+    'kernel wait': UNKNOWN, 'kernel wait (handles)': UNKNOWN,
+    'file read': 'disco', 'file retry': 'disco',
+    'core wait': 'ficha de núcleo',
+    'guest sleep': 'duerme',
+    'gpu_wait': 'GPU', 'nvnSyncWait': 'GPU', 'present/slot_wait': 'GPU', 'present drawn': 'GPU', 'sparse bind': 'GPU',
+    'present pace': 'ritmo de frames', 'reflex sleep': 'ritmo de frames',
+    'present/acquire': 'pantalla', 'present shown': 'pantalla',
+    'present/wait_room': 'cola de presentación', 'present queue full': 'cola de presentación',
+    'present drain': 'cola de presentación',
+    'wait for recorder submit': 'grabador', 'recorder drain': 'grabador', 'recorder ring full': 'grabador',
+    'queue wait': 'cola de comandos',
+    'pipeline limit': 'pipelines', 'pipeline build': 'pipelines', 'pipeline cache gate': 'pipelines',
+    'pipeline cache load': 'pipelines',
+    'precompile memory': 'memoria de compilación',
+    'audio wait': 'audio', 'audio output': 'audio',
+    'queue idle': IDLE, 'recorder idle': IDLE, 'present idle': IDLE, 'present timing idle': IDLE, 'mvec idle': IDLE,
+    'sharper sheets idle': IDLE, 'vram helper idle': IDLE, 'chunk maker idle': IDLE, 'flusher idle': IDLE,
+    'cache saver idle': IDLE, 'shader worker idle': IDLE, 'translator idle': IDLE, 'pipe upgrade idle': IDLE,
+    'audio out idle': IDLE, 'vsync idle': IDLE,
+}
 # Runtime functions that only wait (for a kernel object, for work, for one of the four cores). A sample whose stack is in
 # the system below one of them is waiting even with no wait zone around it: a wait that began before the capture did has
 # no zone (its stamp was not taken), and some waits have none.
@@ -294,7 +314,7 @@ CATEGORIES = ('game', 'runtime', 'driver/system', 'waiting')
 
 def wait_intervals(cap, ti):
     """Merged (start, end) of the zones on thread ti where it only waits."""
-    iv = sorted((a, b) for a, b, site in cap.zones[ti] if cap.sites.get(site) in WAIT_ZONES)
+    iv = sorted((a, b) for a, b, site in cap.zones[ti] if cap.sites.get(site) in WAITS)
     merged = []
     for a, b in iv:
         if merged and a <= merged[-1][1]:
@@ -437,10 +457,10 @@ def analyse(cap, first=None, last=None, exe=None):
             # ACC has no intervals or parent links. Estimate its enclosing work from this thread/frame's
             # non-wait zone self time, proportionally and without allowing negative zone self time.
             zones = zone_frames[i]
-            available = sum(ms for p, ms in zones.items() if p[-1] not in WAIT_ZONES)
+            available = sum(ms for p, ms in zones.items() if p[-1] not in WAITS)
             fraction = min(sum(frame_self.values()) / available, 1.0) if available else 0.0
             for p, ms in zones.items():
-                if p[-1] in WAIT_ZONES:
+                if p[-1] in WAITS:
                     continue
                 removed = ms * fraction
                 zones[p] = max(ms - removed, 0.0)
@@ -470,12 +490,12 @@ def analyse(cap, first=None, last=None, exe=None):
     rows = [{'thread': k[0], 'name': k[1], 'calls_per_frame': round(v[0] / nframes, 2),
              'self_ms_per_frame': round(v[1] / nframes, 4)}
             for k, v in sorted(top.items(), key=lambda kv: -kv[1][1])]
-    result['top_self'] = [r for r in rows if r['name'].rsplit('/', 1)[-1] not in WAIT_ZONES]
-    result['top_waits'] = [r for r in rows if r['name'].rsplit('/', 1)[-1] in WAIT_ZONES]
+    result['top_self'] = [r for r in rows if r['name'].rsplit('/', 1)[-1] not in WAITS]
+    result['top_waits'] = [r for r in rows if r['name'].rsplit('/', 1)[-1] in WAITS]
     # slow frames: the worst few, with the places that took the most self time inside each
     worst = sorted(fr.items, key=lambda it: -it[3])[:10]
     for i, n, start, dur in worst:
-        work = ((k, v) for k, v in per_frame_self.get(i, {}).items() if k[1].rsplit('/', 1)[-1] not in WAIT_ZONES)
+        work = ((k, v) for k, v in per_frame_self.get(i, {}).items() if k[1].rsplit('/', 1)[-1] not in WAITS)
         cause = sorted(work, key=lambda kv: -kv[1])[:6]
         result['slow_frames'].append({'frame': n, 'ms': round(dur, 2), 'at_s': round(start / 1000, 3),
                                       'top': [{'thread': k[0], 'name': k[1], 'ms': round(v, 2)} for k, v in cause]})

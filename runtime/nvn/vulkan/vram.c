@@ -28,6 +28,7 @@
 #include "vk.h"
 #include "vram.h"
 #include "../../perfcount.h"
+#include "../../prof.h"
 
 #define HR_PERIOD_MS 250
 // (the point textures.c starts letting images go: 0.90 kept spare blocks above it - an MX350's 1669 MB budget, 7 blocks
@@ -116,6 +117,7 @@ static void *hr_main(void *arg) {
             clock_gettime(CLOCK_REALTIME, &ts);
             ts.tv_nsec += HR_PERIOD_MS * 1000000L;
             if (ts.tv_nsec >= 1000000000L) ts.tv_sec++, ts.tv_nsec -= 1000000000L;
+            SW_WAIT("vram helper idle");
             pthread_cond_timedwait(&hr_cond, &hr_lock, &ts);
         }
         hr_wake = false;

@@ -555,7 +555,7 @@ static void sparse_host_import_probe(void) {
         r = vkQueueBindSparse(g_vk.queue, 1, &bind_info, fence);
         bind_submitted = r == VK_SUCCESS;
     }
-    if (r == VK_SUCCESS) r = vkWaitForFences(g_vk.dev, 1, &fence, VK_TRUE, UINT64_MAX);
+    if (r == VK_SUCCESS) { SW_WAIT("sparse bind"); r = vkWaitForFences(g_vk.dev, 1, &fence, VK_TRUE, UINT64_MAX); }
     if (bind_submitted && r != VK_SUCCESS) vkQueueWaitIdle(g_vk.queue);
     if (fence) vkDestroyFence(g_vk.dev, fence, NULL);
     if (r == VK_SUCCESS) {
@@ -1673,6 +1673,7 @@ static void *pc_load_thread(void *arg) {
 
 // exec.c's pre-warm, before its first pipeline; vk_pipeline_cache_save
 void vk_pipeline_cache_wait(void) {
+    SW_WAIT("pipeline cache load");
     while (atomic_load(&pc_loading)) SDL_Delay(5);
 }
 
@@ -1779,7 +1780,9 @@ static bool pc_write(VkPipelineCache c, const char *name, size_t *size, bool wai
     VkResult r = VK_INCOMPLETE;
     *size = 0;
     bool gated = g_vk.cache_lock;
-    if (gated && !cache_gate_copy(&cache_gate, wait ? PC_WAIT_MS : 2000, wait)) {
+    bool inside = true;
+    if (gated) { SW_WAIT("pipeline cache gate"); inside = cache_gate_copy(&cache_gate, wait ? PC_WAIT_MS : 2000, wait); }
+    if (!inside) {
         atomic_fetch_add(&pc_postponed, 1);
         return false;
     }
@@ -1860,7 +1863,7 @@ int vk_cache_save_every_ms(void) { return save_every_ms(); }
 static void *pc_saver(void *arg) {
     (void)arg;
     for (;;) {
-        SDL_Delay(save_every_ms() > 0 ? (Uint32)save_every_ms() : 1000);
+        { SW_WAIT("cache saver idle"); SDL_Delay(save_every_ms() > 0 ? (Uint32)save_every_ms() : 1000); }
         extern void vk_pso_flush(void);
         vk_pso_flush();  // (exec.c: the pipeline list's new records)
         extern void vk_keylog_flush(void);
@@ -2556,12 +2559,16 @@ static void *pt_waiter(void *arg) {
     int timeouts = 0;
     pthread_mutex_lock(&pt_m);
     for (;;) {
-        while (!pt_sc || pt_next > pt_n) pthread_cond_wait(&pt_cv, &pt_m);
+        while (!pt_sc || pt_next > pt_n) {
+            SW_WAIT("present timing idle");
+            pthread_cond_wait(&pt_cv, &pt_m);
+        }
         uint64_t k = pt_next, id = pt[k % PT_RING].id;
         VkSwapchainKHR sc = pt_sc;
         pt_waiting = true;
         pthread_mutex_unlock(&pt_m);
-        VkResult r = wait(g_vk.dev, sc, id, 200000000ull);
+        VkResult r;
+        { SW_WAIT("present shown"); r = wait(g_vk.dev, sc, id, 200000000ull); }
         uint64_t now = SDL_GetTicksNS();
         pthread_mutex_lock(&pt_m);
         pt_waiting = false;
@@ -2655,7 +2662,10 @@ static void pt_retire(void) {
     if (pt_every <= 0) return;
     pthread_mutex_lock(&pt_m);
     pt_sc = VK_NULL_HANDLE;
-    while (pt_waiting) pthread_cond_wait(&pt_cv, &pt_m);
+    while (pt_waiting) {
+        SW_WAIT("present shown");
+        pthread_cond_wait(&pt_cv, &pt_m);
+    }
     pt_next = pt_n + 1;
     pthread_mutex_unlock(&pt_m);
 }
@@ -2711,7 +2721,7 @@ static void present_wait_turn(int kind, uint64_t seq, int pos, int n) {
     if (kind == PRES_PLAIN) return;
     VkSemaphoreWaitInfo wi = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO, .semaphoreCount = 1, .pSemaphores = &g_vk.timeline,
                               .pValues = &seq};
-    vkWaitSemaphores(g_vk.dev, &wi, 1000000000ull);  // (drawn; a second at most)
+    { SW_WAIT("present drawn"); vkWaitSemaphores(g_vk.dev, &wi, 1000000000ull); }  // (drawn; a second at most)
     uint64_t now = SDL_GetTicksNS();
     if (kind == PRES_GEN) {
         double dt = last_gen ? (double)(now - last_gen) : 0;
@@ -2720,7 +2730,7 @@ static void present_wait_turn(int kind, uint64_t seq, int pos, int n) {
         return;
     }
     uint64_t at = last_gen + (uint64_t)(gen_iv * pos / (n + 1));
-    if (gen_iv > 0 && now < at) SDL_DelayPrecise(at - now);
+    if (gen_iv > 0 && now < at) { SW_WAIT("present pace"); SDL_DelayPrecise(at - now); }
 }
 
 static _Atomic int pres_threads;    // present threads running: present_threaded and fg_pacer each make one
@@ -2752,6 +2762,7 @@ static void *present_thread(void *arg) {
         if (drawn && q.kind == PRES_PLAIN) {  // (the frame generation pair: present_wait_turn waited)
             VkSemaphoreWaitInfo wi = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO, .semaphoreCount = 1,
                                       .pSemaphores = &g_vk.timeline, .pValues = &q.seq};
+            SW_WAIT("present drawn");
             vkWaitSemaphores(g_vk.dev, &wi, 1000000000ull);  // (a second at most)
         }
         VkPresentInfoKHR pi = {.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR, .waitSemaphoreCount = 1, .pWaitSemaphores = &q.sem,
@@ -2850,6 +2861,7 @@ void vk_present_idle(void) {
         if (atomic_load_explicit(&pres_stopping, memory_order_acquire)) {
             if (SDL_GetTicksNS() - t0 > 2000000000ull) { LOG("[vk] present idle timed out\n"); break; }
         }
+        SW_WAIT("present drain");
         pres_timedwait(2000000);
     }
     pthread_mutex_unlock(&pres_m);
@@ -2982,7 +2994,10 @@ static bool present_image(uint32_t img, VkSemaphore sem, int kind, uint64_t seq,
         return !(r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR);
     }
     pthread_mutex_lock(&pres_m);
-    while (presq_n == PRES_Q && !atomic_load_explicit(&pres_stopping, memory_order_acquire)) pthread_cond_wait(&pres_cv, &pres_m);
+    while (presq_n == PRES_Q && !atomic_load_explicit(&pres_stopping, memory_order_acquire)) {
+        SW_WAIT("present queue full");
+        pthread_cond_wait(&pres_cv, &pres_m);
+    }
     // (exit) the thread has left, or the gate landed since the check above: nothing would consume it
     if (presq_n == PRES_Q || atomic_load_explicit(&pres_stopping, memory_order_acquire) ||
         atomic_load_explicit(&g_closing, memory_order_acquire)) { pthread_mutex_unlock(&pres_m); return true; }
@@ -3315,6 +3330,7 @@ static bool frame_begin(const float clear[4], bool hdr_game) {
     g_present_split[0] += SDL_GetTicksNS() - ta;
     if (r == VK_ERROR_OUT_OF_DATE_KHR) {
         recreate_swapchain();
+        SW_WAIT("present/acquire");
         r = acquire_image(acquire_sem[slot], &cur_frame.image);
     }
     if (r == VK_TIMEOUT) {  // (no image came: acquire_image, #224) this frame is left out, the swapchain made again
@@ -3616,6 +3632,7 @@ void vk_wait_idle_for_contexts(void) {
         uint64_t seq = rec_submitted();
         VkSemaphoreWaitInfo wi = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO, .semaphoreCount = 1,
                                   .pSemaphores = &g_vk.timeline, .pValues = &seq};
+        SW_WAIT("gpu_wait");
         for (int s = 1; vkWaitSemaphores(g_vk.dev, &wi, 1000000000ull) == VK_TIMEOUT; s++)
             if (s <= 5) LOG("[vk] the GPU has not finished submission %llu after %d s\n", (unsigned long long)seq, s);
         return;
@@ -4664,7 +4681,10 @@ static pthread_cond_t pipe_create_cond = PTHREAD_COND_INITIALIZER;
 static int pipe_creating;
 static void pipe_create_enter(void) {
     pthread_mutex_lock(&pipe_create_lock);
-    while (pipe_creating >= g_vk.pipeline_limit) pthread_cond_wait(&pipe_create_cond, &pipe_create_lock);
+    while (pipe_creating >= g_vk.pipeline_limit) {
+        SW_WAIT("pipeline limit");
+        pthread_cond_wait(&pipe_create_cond, &pipe_create_lock);
+    }
     pipe_creating++;
     pthread_mutex_unlock(&pipe_create_lock);
 }
@@ -4677,7 +4697,11 @@ static void pipe_create_leave(void) {
 
 // Around anything that makes pipelines on g_vk.dev: vk_create_*_pipelines below, and the libraries that make their own
 // (ImGui, FSR, XeSS). Not nested (cache_gate.h).
-void vk_pipelines_enter(void) { if (g_vk.cache_lock || g_vk.render_lock) cache_gate_enter(&cache_gate); }
+void vk_pipelines_enter(void) {
+    if (!g_vk.cache_lock && !g_vk.render_lock) return;
+    SW_WAIT("pipeline cache gate");
+    cache_gate_enter(&cache_gate);
+}
 void vk_pipelines_leave(void) { if (g_vk.cache_lock || g_vk.render_lock) cache_gate_leave(&cache_gate); }
 
 // (GPU thread) One image for each sample count, as large as the largest pass so far
@@ -4738,6 +4762,6 @@ void vk_destroy_pipeline(VkPipeline p) {
 
 // g_vk.render_lock (record.c): no pipeline is being made while a pass begins
 void vk_render_lock(bool on) {
-    if (on) while (!cache_gate_copy(&cache_gate, 1000, true)) {}
+    if (on) { SW_WAIT("pipeline cache gate"); while (!cache_gate_copy(&cache_gate, 1000, true)) {} }
     else cache_gate_copied(&cache_gate);
 }

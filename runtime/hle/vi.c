@@ -19,7 +19,7 @@ static void *vsync_thread(void *arg) {
     uint64_t next = plat_now_ns();
     for (;;) {
         next += period;
-        plat_sleep_until_ns(next);
+        { SW_WAIT("vsync idle"); plat_sleep_until_ns(next); }
         uint64_t now = plat_now_ns();
         if (now > next + period * 3) {
             static int warned;

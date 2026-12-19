@@ -48,6 +48,7 @@
 #include "../../platform.h"
 #include "../../kernel.h"
 #include "../../paths.h"
+#include "../../prof.h"
 #include "../precompile.h"
 #include "../shader_archive.h"
 #include "shaders.h"
@@ -136,6 +137,7 @@ static int pipe_take(Work *w, int64_t *mb) {
         int64_t big = w->need_mb[w->order[w->next_big]], small = w->need_mb[w->order[w->next_small]];
         if (!w->used_mb || w->used_mb + big <= w->budget_mb) { i = w->order[w->next_big++]; *mb = big; break; }
         if (w->used_mb + small <= w->budget_mb) { i = w->order[w->next_small--]; *mb = small; break; }
+        SW_WAIT("precompile memory");
         pthread_cond_wait(&w->cond, &w->lock);
     }
     if (i >= 0) w->used_mb += *mb;

@@ -393,7 +393,10 @@ static void *w_run(void *arg) {
         if (h == t) {
             pthread_mutex_lock(&q_mu);
             atomic_store_explicit(&q_asleep, 1, memory_order_seq_cst);
-            while ((h = atomic_load_explicit(&q_head.v, memory_order_seq_cst)) == t) pthread_cond_wait(&q_cv, &q_mu);
+            while ((h = atomic_load_explicit(&q_head.v, memory_order_seq_cst)) == t) {
+                SW_WAIT("mvec idle");
+                pthread_cond_wait(&q_cv, &q_mu);
+            }
             atomic_store_explicit(&q_asleep, 0, memory_order_relaxed);
             pthread_mutex_unlock(&q_mu);
         }

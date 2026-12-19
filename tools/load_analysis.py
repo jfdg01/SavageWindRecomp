@@ -13,22 +13,18 @@ CAPTURE = 'carga.swprof'
 EXE = 'savagewind'
 PHASE_COUNTER = 'load phase'
 ASK, SCREEN, CONTROL = 1, 2, 3
-UNKNOWN = 'sin causa'
+UNKNOWN = swprof.UNKNOWN
 SYSTEM = 'en el sistema'
 TIMEOUT = 'su plazo'
 STILL = 'sigue esperando'
 LATE = 'tarda en despertar'
-IDLE = 'sin trabajo'
+IDLE = swprof.IDLE
 KERNEL_ZONES = ('kernel wait', 'kernel wait (handles)')
 UNEXPLAINED = (UNKNOWN, SYSTEM)
 NO_ZONE = 'sin zona'
 NO_ROLE = 'sin papel'
 WORK, WAIT = 'trabajo', 'espera'
-WAITS = {'file read': 'disco', 'core wait': 'ficha de núcleo', 'guest sleep': 'duerme', 'gpu_wait': 'GPU',
-         'nvnSyncWait': 'GPU', 'present pace': 'ritmo de frames', 'kernel wait': UNKNOWN,
-         'kernel wait (handles)': UNKNOWN, 'wait for recorder submit': 'grabador', 'recorder drain': 'grabador',
-         'recorder ring full': 'grabador', 'queue wait': 'cola de comandos', 'queue idle': IDLE, 'recorder idle': IDLE,
-         'present idle': IDLE, 'audio wait': 'audio'}
+WAITS = swprof.WAITS
 KNOWN_WAITS = set(WAITS.values()) - {UNKNOWN}
 STACK_WAITS = {'core_acquire': 'ficha de núcleo', 'vk_wait_seq': 'GPU', 'guest_sleep': 'duerme'}
 ROLES = {'file read': 'lee disco', 'yaz0': 'descomprime Yaz0', 'astc decode': 'descodifica ASTC',

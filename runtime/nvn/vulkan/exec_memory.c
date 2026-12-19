@@ -1449,7 +1449,10 @@ static void *hc_maker(void *arg) {
     (void)arg;
     pthread_mutex_lock(&hc_make_lock);
     for (;;) {
-        while (!hc_make_req) pthread_cond_wait(&hc_make_cond, &hc_make_lock);
+        while (!hc_make_req) {
+            SW_WAIT("chunk maker idle");
+            pthread_cond_wait(&hc_make_cond, &hc_make_lock);
+        }
         hc_make_req = false;
         for (int c = 0; c < hc_nch; c++) {
             if (atomic_load(&hc_ch[c].state) != HC_MAKING) continue;

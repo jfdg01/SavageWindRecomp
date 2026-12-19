@@ -2799,7 +2799,7 @@ static bool fs_retry(int *tries, const char *op, const char *path) {
 #ifdef _WIN32
     if ((e == EACCES || e == EBUSY || e == EPERM) && *tries < 600) {
         if (!(*tries)++) LOG("[fs] %s %s: %s, another program may hold it; trying again for up to 30 s\n", op, path, strerror(e));
-        plat_sleep_until_ns(plat_now_ns() + 50000000ull);
+        { SW_WAIT("file retry"); plat_sleep_until_ns(plat_now_ns() + 50000000ull); }
         errno = e;
         return true;
     }
@@ -2825,7 +2825,10 @@ static void *flusher(void *arg) {
     (void)arg;
     for (;;) {
         pthread_mutex_lock(&flush_lock);
-        while (!flush_n) pthread_cond_wait(&flush_cv, &flush_lock);
+        while (!flush_n) {
+            SW_WAIT("flusher idle");
+            pthread_cond_wait(&flush_cv, &flush_lock);
+        }
         char *path = flush_queue[0];
         memmove(flush_queue, flush_queue + 1, sizeof *flush_queue * (size_t)--flush_n);
         pthread_mutex_unlock(&flush_lock);
