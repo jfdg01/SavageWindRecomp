@@ -42,6 +42,10 @@ _Evita_: tiempo de carga
 La carga que lleva de la pantalla de título a la partida guardada. Empieza cuando el jugador elige esa opción.
 _Evita_: arranque, carga inicial
 
+**Lectura doble**:
+Un archivo que el juego lee entero dos veces en la misma carga.
+_Evita_: lectura de más, lectura repetida
+
 **Viaje instantáneo**:
 Un viaje rápido en el que el jugador cierra el mapa y ya controla a Link en el destino. Su espera total es solo el trabajo de cargar el destino, sin fundidos ni animaciones.
 _Evita_: teletransporte instantáneo, carga instantánea
