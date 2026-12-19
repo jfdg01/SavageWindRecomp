@@ -21,6 +21,10 @@ import threading
 import time
 import zipfile
 
+if os.name != 'nt':
+    print('SKIP  SW Update: the test did not run, it needs Windows')
+    sys.exit(0)
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TMP = tempfile.mkdtemp(prefix='sw_update_test_', dir=os.path.join(ROOT, 'build'))
 os.environ['TMP'] = os.environ['TEMP'] = TMP
