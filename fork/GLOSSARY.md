@@ -20,6 +20,14 @@ _Evita_: salida, log de la CLI
 Lo que graba el perfilador en un tramo del juego: qué hace cada hilo, cuándo y cuánto tarda.
 _Evita_: captura, perfil
 
+**Número de hilo**:
+El orden en que el juego creó un hilo. Dice qué hilo es, y vale para comparar dos trazas.
+_Evita_: handle, nombre del hilo
+
+**Papel**:
+Lo que un hilo hace la mayor parte de una traza, como leer disco. Describe al hilo y no lo identifica.
+_Evita_: rol, tipo de hilo
+
 ## La carga
 
 **Espera total**:
