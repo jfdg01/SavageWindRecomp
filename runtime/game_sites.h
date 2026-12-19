@@ -160,7 +160,9 @@
     X(replace_target_gate) \
     X(replace_toast_start) \
     X(replace_toast_vtable) \
-    X(replace_weapon_modifier)
+    X(replace_weapon_modifier) \
+    X(water_colours_small) \
+    X(water_colours_float)
 
 typedef struct {
 #define GAME_SITE_FIELD(n) uint64_t n;

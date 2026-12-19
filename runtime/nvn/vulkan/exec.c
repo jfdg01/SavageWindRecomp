@@ -36,6 +36,7 @@
 #include "fsr_api.h"
 #include "mvec.h"
 #include "readback_wait.h"
+#include "../../water_colours.h"
 #include "raytrace.h"
 #include "xess.h"
 #include "../output_scale.h"
@@ -1971,7 +1972,7 @@ static int nrb_kept;
 static uint64_t rb_tick;
 static uint64_t stat_rb_reused, stat_rb_made;
 static uint64_t g_cur_fs_hash;  // (the fragment shader of the draw in progress: defined with the draw code below)
-static Readback readbacks[64];
+static Readback readbacks[256];
 static int nreadbacks;
 pthread_mutex_t readback_lock = PTHREAD_MUTEX_INITIALIZER;
 
@@ -2144,6 +2145,7 @@ static void readbacks_apply(void) {
             for (uint32_t y = 0; y < r->rows; y++)
                 memcpy((void *)(uintptr_t)(r->addr + y * r->stride), r->ptr + (uint64_t)y * r->row, r->row);
             guest_copy_flush();
+            if (r->fs == READBACK_WATER_FS) water_colour_read(r->ptr, r->row);
             if (OPT_ON(READBACK_KEEP)) {
                 int slot = nrb_kept < RB_KEEP ? nrb_kept++ : -1;
                 if (slot < 0) {  // (full: the least recently used one goes)
@@ -2194,7 +2196,7 @@ static void readback_schedule(VkCommandBuffer cb, NvnTexture *t, const NvnTextur
         }
     }
     pthread_mutex_lock(&readback_lock);
-    if (nreadbacks == 64) { pthread_mutex_unlock(&readback_lock); return; }
+    if (nreadbacks == 256) { pthread_mutex_unlock(&readback_lock); return; }
     Readback *r = &readbacks[nreadbacks];
     VkBufferCreateInfo bi = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = (uint64_t)row * h, .usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT};
     VmaAllocationCreateInfo ai = {.usage = VMA_MEMORY_USAGE_AUTO_PREFER_HOST,
@@ -2231,7 +2233,7 @@ static void readback_schedule(VkCommandBuffer cb, NvnTexture *t, const NvnTextur
     r->row = row;
     r->rows = h;
     r->fmt = t->format;
-    r->fs = g_cur_fs_hash;
+    r->fs = ps.fs;
     r->serial = b->serial;
     nreadbacks++;
     {   // (GPU_OVERLAP) a target not read back within the last 16 frames (a photo; not the sky / exposure ones, read
@@ -9029,6 +9031,7 @@ static void draw_(CmdRec *r, bool indexed) {
     }
     // (sun contact shadows, contact.c: the scene's light buffer darkened after its lighting composite)
     contact_draw(pr->vkey.flip_y, pr->vkey.depth_minus_one);
+    if (g_cur_fs_hash == READBACK_WATER_FS) st.rt_dirty = true;
     begin_pass();
     if (ps.void_) { stat_skipped++; return; }
     if (__builtin_expect(cca.layer >= 0, 0)) cca_draw(pr->vi, pr->fi);  // (opt cascade_clear_all: a pass of the chain)

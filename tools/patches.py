@@ -968,6 +968,10 @@ def _travel_sound_wait(gen, a):
     return ';'
 
 
+def _water_colours(frame, job):
+    return lambda gen, a: _replace_gate(gen, a, _sub_sp(frame), f'rt_water_colours_{job}', f'c->sp -= {frame:#x};')
+
+
 # The menus' speed (runtime/hle/framepace.c rt_gui_speed): once a frame the game stores its integer interval x 0.5 as
 # the GUI speed (the float at +0xb20 of a UI object; 1.8.2 0x700116d0e8): 1 at 30 fps, 0.5 at 60 and never lower, so
 # the menus' cursor and animations ran faster above 60 fps. The runtime gives the frame's real length instead, as Cemu's
@@ -2321,6 +2325,8 @@ PATCHES = {
     'snd_frame_floor': _snd_frame_floor,
     'travel_black': _travel_black,
     'travel_sound_wait': _travel_sound_wait,
+    'water_colours_small': _water_colours(0x90, 'small'),
+    'water_colours_float': _water_colours(0xa0, 'float'),
     'persp_matrix': _persp_matrix,
     'persp_matrix_offset': _persp_matrix_offset,
     'persp_unproject_y': _persp_unproject_y,

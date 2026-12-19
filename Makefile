@@ -1074,6 +1074,15 @@ test-readback-wait: $(B)/test_readback_wait
 
 .PHONY: test-readback-wait
 
+$(B)/test_water_colours: tests/test_water_colours.c runtime/water_colours.c runtime/water_colours.h runtime/game_sites.h
+	@mkdir -p $(B)
+	$(CC) -O1 -Wall -Wextra -Werror $(OSFLAGS) $(DEPINC) -Iruntime -o $@ $<
+
+test-water-colours: $(B)/test_water_colours
+	$(B)/test_water_colours
+
+.PHONY: test-water-colours
+
 # Draw distance (runtime/draw_distance.c): Original keeps the game's numbers, the levels above reach further (#1556).
 $(B)/test_draw_distance: tests/test_draw_distance.c runtime/draw_distance.c runtime/game_sites.h runtime/settings.h
 	@mkdir -p $(B)

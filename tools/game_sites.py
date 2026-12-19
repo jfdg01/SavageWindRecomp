@@ -298,6 +298,9 @@ SITES = [
          'aa0003f4 7e21d800', 0),
     Site('travel_black', 'code', '7101393f 52804e09 9a9f8129 f8696900 94000000/fc000000 37000000/fff8001f '
          '94000000/fc000000 36000000/fff8001f', 3),
+    Site('water_colours_small', 'code', 'd10243ff a9047bfd f9002bf9 a9065ff8 a90757f6 a9084ff4 910103fd b9464008', 0),
+    Site('water_colours_float', 'code', 'd10283ff a9047bfd a9056ffc a90667fa a9075ff8 a90857f6 a9094ff4 910103fd '
+         'f9400008 aa0103f4 528002e1', 0),
     Site('travel_sound_wait', 'code', '37100008/fff8001f 90000008/9f00001f f9400108/ffc003ff f9400108 '
          'b4000008/ff00001f 911a1108 885f7d09 12037929', 0),
     Site('gui_speed', 'code', 'bd0b2100 94000000/fc000000 f9400260 94000000/fc000000 52800020 94000000/fc000000 '
@@ -898,6 +901,7 @@ OPTIONAL_GROUPS = [
     ('quick_menu_capture_alpha',),
     ('cjk_font_size', 'cjk_font_bin', 'cjk_font_quad', 'cjk_font_evict_width', 'cjk_font_evict_prev', 'cjk_font_evict_tail'),
     ('kf_angle',),
+    ('water_colours_small', 'water_colours_float'),
     ('demo_move_arrive',),
     ('rail_point_radius',),
     ('phys_tick', 'phys_tick_mt', 'phys_motion_tick', 'phys_motion_tick_c'),
@@ -1173,6 +1177,8 @@ KNOWN = {
         'snd_frame_floor': 0x7001551004,
         'travel_black': 0x7000c3fe6c,
         'travel_sound_wait': 0x7000c3fe90,
+        'water_colours_small': 0x700147d2b4,
+        'water_colours_float': 0x700147d590,
         'persp_matrix': 0x7000eb4a50,
         'persp_matrix_offset': 0x7000eb4a58,
         'persp_unproject_y': 0x7000eb4b28,
