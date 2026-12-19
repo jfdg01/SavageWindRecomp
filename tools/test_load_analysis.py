@@ -104,6 +104,28 @@ class Analysis(unittest.TestCase):
             self.assertEqual(threads[name], {('espera', 'sin trabajo'): 20})
         self.assertEqual(threads['hilo-1'], {('espera', 'cola de comandos'): 15, ('espera', 'GPU'): 5})
 
+    def test_a_wait_still_open_at_the_end_is_not_a_timeout(self):
+        sites = {**SITES, 7: 'audio wait', 8: 'kernel wait (handles)'}
+        ms = lambda v: int(v * TPM)
+        zone = lambda th, a, b, site: (th, ms(a), ms(b), 0, site, swprof.ZONE)
+        recs = [(0, ms(t), v, 0, 1, swprof.COUNTER) for t, v in ((0, 1), (10, 2), (30, 3))]
+        recs += [zone(0, 5, 15, 4), zone(0, 20, 40, 8), zone(0, 20, 40, 4),
+                 zone(1, 0, 40, 7), (1, ms(3), 0, 1, 0, swprof.WAKE)]
+        for t in range(40):
+            for th in (0, 1, 2):
+                recs += [(th, ms(t), 100 + th, 0, 0, swprof.SAMPLE | (1 << 8)), (th, GAME, 0, 0, 0, swprof.STACK)]
+        folder = os.path.join(self.dir.name, 'open')
+        os.makedirs(folder)
+        with open(os.path.join(folder, la.CAPTURE), 'wb') as f:
+            f.write(build(sites, [guest(1), 'audren'], recs, [(GAME, 0x1000, 0, swprof.MOD_GAME, 'game')], tail=0))
+        res = la.analyse(folder)
+        threads = self.screen(res)['threads']
+        self.assertEqual(threads[(la.NO_ROLE, 'hilo-1')],
+                         {('espera', la.TIMEOUT): 5, ('trabajo', la.NO_ZONE): 5, ('espera', 'sigue esperando'): 10})
+        self.assertEqual(threads[('audren', 'audren')], {('espera', 'audio'): 20})
+        self.assertEqual(res['lost_samples'], 40)
+        self.assertIn('40 muestras', la.report(res))
+
     def test_report_names_no_game_data(self):
         text = la.report(self.res)
         self.assertIn('descomprime Yaz0 [hilo-1]', text)

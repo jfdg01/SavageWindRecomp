@@ -139,7 +139,7 @@ static void wait_room(uint64_t need) {
     T.tail_seen = atomic_load_explicit(&tail_end.v, memory_order_acquire);
     if (T.wpos + need - T.tail_seen <= ring_cap) return;
     publish();
-    SW_ZONE("recorder ring full");
+    SW_WAIT("recorder ring full");
     uint64_t t0 = NOW();
     pthread_mutex_lock(&mu);
     WAIT_DONE(!rec_leaving() && T.wpos + need - atomic_load_explicit(&tail_end.v, memory_order_acquire) > ring_cap, 1000000);
@@ -252,7 +252,7 @@ static void *run(void *arg) {
             // checked here too: rec_stop broadcasts cv_work with nothing published, so head would not move
             while ((h = atomic_load_explicit(&head_end.v, memory_order_seq_cst)) == t &&
                    !atomic_load_explicit(&rec_stopping, memory_order_seq_cst)) {
-                SW_ZONE("recorder idle");
+                SW_WAIT("recorder idle");
                 pthread_cond_wait(&cv_work, &mu);
             }
             atomic_store_explicit(&asleep, 0, memory_order_relaxed);
@@ -344,7 +344,7 @@ uint64_t rec_submitted(void) { return atomic_load_explicit(&submitted, memory_or
 
 void rec_wait_submitted(uint64_t seq) {
     if (on <= 0 || rec_submitted() >= seq) return;
-    SW_ZONE("wait for recorder submit");
+    SW_WAIT("wait for recorder submit");
     uint64_t t0 = NOW();
     pthread_mutex_lock(&mu);
     WAIT_DONE(!rec_leaving() && rec_submitted() < seq, 2000000);
@@ -360,7 +360,7 @@ void rec_drain(void) {
     publish();
     uint64_t upto = T.wpos;
     if (atomic_load_explicit(&tail_end.v, memory_order_acquire) >= upto) return;
-    SW_ZONE("recorder drain");
+    SW_WAIT("recorder drain");
     uint64_t t0 = NOW();
     pthread_mutex_lock(&mu);
     WAIT_DONE(!rec_leaving() && atomic_load_explicit(&tail_end.v, memory_order_acquire) < upto, 2000000);

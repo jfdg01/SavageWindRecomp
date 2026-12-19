@@ -10,6 +10,10 @@ from tools import swprof
 
 class LifecycleTest(unittest.TestCase):
     def run_case(self, name):
+        caps = self.run_captures(name)
+        return caps[-1] if caps else None
+
+    def run_captures(self, name):
         exe = Path(os.environ.get('SWPROF_TEST_BIN', 'build/test_prof_lifecycle')).resolve()
         with tempfile.TemporaryDirectory() as d:
             run = subprocess.run([str(exe), name], cwd=d, capture_output=True, text=True, timeout=15)
@@ -17,7 +21,7 @@ class LifecycleTest(unittest.TestCase):
             paths = [line[5:] for line in run.stdout.splitlines() if line.startswith('FILE ')]
             if name == 'exit':
                 paths = [str(p) for p in Path(d, 'profile').glob('*.swprof')]
-            return swprof.Capture(str(Path(d) / paths[-1])) if paths else None
+            return [swprof.Capture(str(Path(d) / p)) for p in paths]
 
     def test_pending_signal_after_stop(self):
         self.run_case('pending')
@@ -49,6 +53,37 @@ class LifecycleTest(unittest.TestCase):
         old = {sid for sid, name in cap.sites.items() if name in ('old zone', 'old accumulator')}
         self.assertFalse([r for zs in cap.zones for r in zs if r[2] in old])
         self.assertFalse([r for acc in cap.acc for r in acc if r[1] in old])
+
+    def waits(self, cap):
+        out = {}
+        for ti, (name, tid) in enumerate(cap.threads):
+            for a, b, site in cap.zones[ti]:
+                self.assertTrue(tid)
+                self.assertNotIn((name, cap.sites[site]), out)
+                out[name, cap.sites[site]] = (a, cap.duration_ms - b)
+        return out
+
+    def test_waits_open_at_the_edges_are_clipped_to_the_capture(self):
+        first, second = self.run_captures('waits')
+        waits = self.waits(first)
+        self.assertEqual(set(waits), {('early', 'early wait'), ('late', 'late wait'), ('hilo-7', 'whole wait'),
+                                      ('hilo-7', 'inner wait')})
+        self.assertEqual(len({name for name, _ in first.threads}), len(first.threads))
+        self.assertIn((7, 44), first.guests.values())
+        start, left = waits['early', 'early wait']
+        self.assertAlmostEqual(start, 0)
+        self.assertGreater(left, 15)
+        start, left = waits['late', 'late wait']
+        self.assertGreater(start, 15)
+        self.assertAlmostEqual(left, 0)
+        for wait in ('whole wait', 'inner wait'):
+            self.assertAlmostEqual(waits['hilo-7', wait][0], 0)
+            self.assertAlmostEqual(waits['hilo-7', wait][1], 0)
+        again = self.waits(second)
+        self.assertEqual(set(again), {('late', 'late wait'), ('hilo-7', 'whole wait'), ('hilo-7', 'inner wait')})
+        for start, left in again.values():
+            self.assertAlmostEqual(start, 0)
+            self.assertAlmostEqual(left, 0)
 
     def test_single_frame_has_both_boundaries(self):
         cap = self.run_case('one')

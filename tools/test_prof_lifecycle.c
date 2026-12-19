@@ -50,6 +50,34 @@ static void idle(void) {
     }
     assert(!"writer did not finish");
 }
+static atomic_int waits_open, release_early, release_late;
+static void hold(atomic_int *release) {
+    atomic_fetch_add(&waits_open, 1);
+    while (!atomic_load(release)) usleep(100);
+}
+static void *early_wait(void *arg) {
+    (void)arg;
+    prof_thread_name("early");
+    { SW_WAIT("early wait"); hold(&release_early); }
+    return NULL;
+}
+static void *late_wait(void *arg) {
+    (void)arg;
+    prof_thread_name("late");
+    SW_COUNT("queue", 7);
+    { SW_WAIT("late wait"); hold(&release_late); }
+    return NULL;
+}
+static void *whole_wait(void *arg) {
+    (void)arg;
+    prof_guest_thread(7, 44);
+    { SW_WAIT("closed wait"); }
+    SW_WAIT("whole wait");
+    SW_WAIT("inner wait");
+    hold(&release_late);
+    return NULL;
+}
+static void wait_for(atomic_int *n, int value) { while (atomic_load(n) < value) usleep(100); }
 static atomic_int entered, release_scope;
 static void *old_scope(void *arg) {
     (void)arg;
@@ -84,6 +112,7 @@ static void *producer(void *arg) {
         SW_ZONE("concurrent zone");
         SW_TALLY("concurrent total");
         SW_COUNT("queue", 7);
+        SW_WAIT("concurrent wait");
     }
     return NULL;
 }
@@ -169,6 +198,21 @@ int main(int argc, char **argv) {
         assert(prof_start()); prof_frame(10);
         atomic_store(&release_scope, 1); pthread_join(th, NULL);
         prof_stop(); idle();
+    } else if (!strcmp(argv[1], "waits")) {
+        pthread_t early, late, whole;
+        assert(!pthread_create(&early, NULL, early_wait, NULL));
+        assert(!pthread_create(&whole, NULL, whole_wait, NULL));
+        wait_for(&waits_open, 2);
+        assert(prof_start()); prof_frame(1);
+        usleep(20000);
+        atomic_store(&release_early, 1); pthread_join(early, NULL);
+        assert(!pthread_create(&late, NULL, late_wait, NULL));
+        wait_for(&waits_open, 3);
+        usleep(20000);
+        prof_stop(); idle();
+        printf("FILE %s\n", prof_last_file());
+        assert(prof_start()); prof_frame(2); usleep(1000); prof_stop(); idle();
+        atomic_store(&release_late, 1); pthread_join(late, NULL); pthread_join(whole, NULL);
     } else if (!strcmp(argv[1], "final")) {
         assert(prof_start()); prof_frame(1);
         pthread_t th;

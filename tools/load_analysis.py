@@ -16,6 +16,7 @@ ASK, SCREEN, CONTROL = 1, 2, 3
 UNKNOWN = 'sin causa'
 SYSTEM = 'en el sistema'
 TIMEOUT = 'su plazo'
+STILL = 'sigue esperando'
 LATE = 'tarda en despertar'
 IDLE = 'sin trabajo'
 KERNEL_ZONES = ('kernel wait', 'kernel wait (handles)')
@@ -27,7 +28,7 @@ WAITS = {'file read': 'disco', 'core wait': 'ficha de núcleo', 'guest sleep': '
          'nvnSyncWait': 'GPU', 'present pace': 'ritmo de frames', 'kernel wait': UNKNOWN,
          'kernel wait (handles)': UNKNOWN, 'wait for recorder submit': 'grabador', 'recorder drain': 'grabador',
          'recorder ring full': 'grabador', 'queue wait': 'cola de comandos', 'queue idle': IDLE, 'recorder idle': IDLE,
-         'present idle': IDLE}
+         'present idle': IDLE, 'audio wait': 'audio'}
 KNOWN_WAITS = set(WAITS.values()) - {UNKNOWN}
 STACK_WAITS = {'core_acquire': 'ficha de núcleo', 'vk_wait_seq': 'GPU', 'guest_sleep': 'duerme'}
 ROLES = {'file read': 'lee disco', 'yaz0': 'descomprime Yaz0', 'astc decode': 'descodifica ASTC',
@@ -83,7 +84,8 @@ class Wakes:
                       for ti, zones in enumerate(cap.zones)}
         self.to = {ti: [w for i, w in enumerate(to) if not i or self.wait_start(ti, w[0], w[0]) > to[i - 1][0]]
                    for ti, to in self.to.items()}
-        self.timeouts = {ti: [(b, a) for a, b in waits if self.first(ti, a, b) is None]
+        self.end = cap.duration_ms - 1e-6
+        self.timeouts = {ti: [(b, a) for a, b in waits if b < self.end and self.first(ti, a, b) is None]
                          for ti, waits in self.waits.items()}
 
     def first(self, ti, start, end):
@@ -97,7 +99,7 @@ class Wakes:
         if not self.known or i < 0 or t >= waits[i][1]:
             return UNKNOWN
         if self.first(ti, *waits[i]) is None:
-            return TIMEOUT
+            return STILL if waits[i][1] >= self.end else TIMEOUT
         wake = self.first(ti, t, waits[i][1])
         return self.woken_by(wake[1]) if wake else LATE
 
@@ -193,6 +195,7 @@ def analyse(folder):
     wakes = Wakes(cap)
     zones, times, samples = {}, collections.defaultdict(list), []
     running = collections.defaultdict(list)
+    lost = 0
 
     def zones_of(ti):
         if ti not in zones:
@@ -202,6 +205,7 @@ def analyse(folder):
     for t, tid, _, pcs in cap.samples:
         ti = by_tid.get(tid)
         if ti is None or not pcs:
+            lost += 1
             continue
         times[ti].append(t)
         k = kind(zones_of(ti).path(t), pcs, module_of, symbols, lambda: wakes.cause(ti, t))
@@ -217,7 +221,8 @@ def analyse(folder):
     names = {ti: (role(whole[ti]) if ti in cap.guests else name, name)
              for ti, (name, _) in enumerate(cap.threads) if name != 'gpu'}
     busy = sorted((a, b) for a, b, site, _ in cap.gpu if cap.sites.get(site) != swprof.GPU_IDLE)
-    result = {'file': os.path.join(folder, CAPTURE), 'symbols': symbols.note, 'step_ms': step, 'phases': [],
+    result = {'file': os.path.join(folder, CAPTURE), 'symbols': symbols.note, 'step_ms': step, 'lost_samples': lost,
+              'phases': [],
               'roles': {name: r for r, name in names.values()},
               'priorities': {cap.threads[ti][0]: priority for ti, (_, priority) in cap.guests.items()}}
     for name, start, end in phases(cap):
@@ -283,6 +288,8 @@ def report(res):
            'sistema, sin el runtime, espera. Tiempos en ms, de muestras cada {:.2f} ms.'.format(res['step_ms'])]
     if res['symbols']:
         out.append('Aviso: {}. Sin símbolos, una espera sin zona cuenta como trabajo sin zona.'.format(res['symbols']))
+    if res['lost_samples']:
+        out.append('Aviso: {} muestras fuera del análisis, de hilos sin nombre en la traza.'.format(res['lost_samples']))
     for p in res['phases']:
         out += ['', '## {}: {:.0f} ms'.format(p['name'], p['ms'])]
         out.append('Hilos trabajando a la vez: ' + ' · '.join(
@@ -292,7 +299,7 @@ def report(res):
         shown, rest = [], 0
         for (r, name), counts in p['threads'].items():
             work = sum(v for (k, _), v in counts.items() if k == WORK)
-            caused = sum(v for (k, c), v in counts.items() if k == WAIT and c not in UNEXPLAINED + ('duerme',))
+            caused = sum(v for (k, c), v in counts.items() if k == WAIT and c not in UNEXPLAINED + ('duerme', STILL))
             if max(work, caused) >= SHOWN_SHARE * p['ms']:
                 shown.append((work, r, name, counts))
             else:

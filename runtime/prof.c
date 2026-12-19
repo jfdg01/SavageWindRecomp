@@ -72,6 +72,31 @@ static struct ProfThread {
 } *threads;
 static atomic_uint nthreads;
 
+#define WAIT_DEPTH 8
+typedef struct { ProfSite *site; uint64_t t0; } OpenWait;
+typedef struct {
+    OpenWait open[WAIT_DEPTH];
+    uint32_t depth, number, prio;
+    uint64_t tid;
+    ProfCursor *cursor;
+    char name[32];
+    bool owned;
+} ThreadWaits;
+static ThreadWaits thread_waits[MAX_THREADS];
+static __thread ThreadWaits *t_waits;
+static pthread_mutex_t waits_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_key_t waits_key;
+static pthread_once_t waits_once = PTHREAD_ONCE_INIT;
+
+static struct {
+    ProfRec rec[WAIT_DEPTH];
+    uint32_t n, number, prio;
+    uint64_t tid;
+    ProfCursor *cursor;
+    char name[32];
+} open_waits[MAX_THREADS];
+static unsigned nopen_waits;
+
 static ProfRec *pool;
 static uint16_t *chunk_thread;
 static uint32_t pool_chunks;
@@ -98,9 +123,92 @@ uint32_t prof_register(ProfSite *s) {
     return id;
 }
 
+static void name_waits(void) {
+    snprintf(t_waits->name, sizeof t_waits->name, "%s", t_name[0] ? t_name : "thread");
+    t_waits->number = t_number;
+    t_waits->prio = t_prio;
+}
+
+static void release_waits(void *p) {
+    pthread_mutex_lock(&waits_lock);
+    memset(p, 0, sizeof(ThreadWaits));
+    pthread_mutex_unlock(&waits_lock);
+    t_waits = NULL;
+}
+
+static void init_waits_key(void) {
+    if (pthread_key_create(&waits_key, release_waits)) abort();
+}
+
+static void claim_waits(void) {
+    pthread_once(&waits_once, init_waits_key);
+    pthread_mutex_lock(&waits_lock);
+    for (unsigned i = 0; i < MAX_THREADS; i++) {
+        if (thread_waits[i].owned) continue;
+        if (pthread_setspecific(waits_key, &thread_waits[i])) break;
+        t_waits = &thread_waits[i];
+        t_waits->owned = true;
+        t_waits->tid = plat_thread_id();
+        t_waits->cursor = t_prof;
+        name_waits();
+        break;
+    }
+    pthread_mutex_unlock(&waits_lock);
+}
+
+ProfZone prof_wait_begin(ProfSite *s) {
+    if (!t_waits) claim_waits();
+    uint64_t t0 = prof_ticks();
+    if (t_waits && t_waits->depth++ < WAIT_DEPTH) {
+        OpenWait *o = &t_waits->open[t_waits->depth - 1];
+        __atomic_store_n(&o->site, s, __ATOMIC_RELEASE);
+        __atomic_store_n(&o->t0, t0, __ATOMIC_RELEASE);
+    }
+    return (ProfZone){s, t0, 0};
+}
+
+void prof_wait_exit(ProfZone *z) {
+    if (!z->t0) return;
+    if (t_waits && t_waits->depth && --t_waits->depth < WAIT_DEPTH)
+        __atomic_store_n(&t_waits->open[t_waits->depth].t0, 0, __ATOMIC_SEQ_CST);
+    if (!prof_enabled()) return;
+    uint32_t gen = prof_generation();
+    uint64_t start = __atomic_load_n(&ticks0, __ATOMIC_RELAXED);
+    prof_put_gen(gen, PROF_ZONE, prof_site(z->site), z->t0 > start ? z->t0 : start, prof_ticks(), 0);
+}
+
+static void snapshot_waits(void) {
+    nopen_waits = 0;
+    pthread_mutex_lock(&waits_lock);
+    for (unsigned i = 0; i < MAX_THREADS; i++) {
+        ThreadWaits *w = &thread_waits[i];
+        if (!w->owned) continue;
+        uint32_t n = 0;
+        for (unsigned j = 0; j < WAIT_DEPTH; j++) {
+            uint64_t t0 = __atomic_load_n(&w->open[j].t0, __ATOMIC_SEQ_CST);
+            ProfSite *site = __atomic_load_n(&w->open[j].site, __ATOMIC_ACQUIRE);
+            if (!t0 || __atomic_load_n(&w->open[j].t0, __ATOMIC_SEQ_CST) != t0) continue;
+            open_waits[nopen_waits].rec[n++] =
+                (ProfRec){t0 > ticks0 ? t0 : ticks0, 0, 0, prof_site(site), PROF_ZONE};
+        }
+        if (!n) continue;
+        open_waits[nopen_waits].n = n;
+        open_waits[nopen_waits].number = w->number;
+        open_waits[nopen_waits].prio = w->prio;
+        open_waits[nopen_waits].tid = w->tid;
+        open_waits[nopen_waits].cursor = __atomic_load_n(&w->cursor, __ATOMIC_ACQUIRE);
+        memcpy(open_waits[nopen_waits].name, w->name, sizeof w->name);
+        nopen_waits++;
+    }
+    pthread_mutex_unlock(&waits_lock);
+}
+
 void prof_thread_name(const char *name) {
     prof_sampler_register_thread();
     snprintf(t_name, sizeof t_name, "%s", name ? name : "");
+    pthread_mutex_lock(&waits_lock);
+    if (t_waits) name_waits();
+    pthread_mutex_unlock(&waits_lock);
     pthread_mutex_lock(&registry_lock);
     if (t_prof) {
         struct ProfThread *t = &threads[t_prof->thread];
@@ -187,6 +295,7 @@ static ProfCursor *claim_cursor(uint32_t gen) {
                 threads[i].owned = false;
                 t_prof = NULL;
             }
+            if (t_waits) __atomic_store_n(&t_waits->cursor, t_prof, __ATOMIC_RELEASE);
             break;
         }
     }
@@ -358,7 +467,7 @@ bool prof_start(void) {
     atomic_store(&full_stop_pending, false);
     unix0 = (uint64_t)time(NULL);
     ns0 = plat_now_ns();
-    ticks0 = prof_ticks();
+    __atomic_store_n(&ticks0, prof_ticks(), __ATOMIC_RELAXED);
     atomic_store(&g_prof_seq, 0);
     frame_seen = false;
     __atomic_add_fetch(&g_prof_gen, 1, __ATOMIC_RELEASE);
@@ -373,6 +482,14 @@ bool prof_start(void) {
 
 static void put32(FILE *f, uint32_t v) { fwrite(&v, 4, 1, f); }
 static void put64(FILE *f, uint64_t v) { fwrite(&v, 8, 1, f); }
+
+static void put_thread(FILE *f, uint32_t index, uint32_t number, uint64_t tid, const char name[32], uint32_t prio) {
+    put32(f, index);
+    put32(f, number);
+    put64(f, tid);
+    fwrite(name, 1, 32, f);
+    put32(f, prio);
+}
 
 static void *writer_main(void *arg) {
     (void)arg;
@@ -399,6 +516,12 @@ static void *writer_main(void *arg) {
             if (threads[i].acc.calls[j]) totals[i]++;
         if (totals[i]) extras++;
     }
+    uint32_t wait_row[MAX_THREADS], recorded = nt;
+    for (unsigned i = 0; i < nopen_waits; i++) {
+        ProfCursor *c = open_waits[i].cursor;
+        wait_row[i] = c && c->gen == prof_generation() ? map[c->thread] : nt++;
+    }
+    extras += nopen_waits;
 
     char dir[] = "profile", path[256];
     struct tm tmv;
@@ -446,12 +569,11 @@ static void *writer_main(void *arg) {
         }
         for (unsigned i = 0; i < MAX_THREADS; i++) {
             if (threads[i].c.gen != prof_generation()) continue;
-            put32(f, map[i]);
-            put32(f, threads[i].number);
-            put64(f, threads[i].tid);
-            fwrite(threads[i].name, 1, sizeof threads[i].name, f);
-            put32(f, threads[i].prio);
+            put_thread(f, map[i], threads[i].number, threads[i].tid, threads[i].name, threads[i].prio);
         }
+        for (unsigned i = 0; i < nopen_waits; i++)
+            if (wait_row[i] >= recorded)
+                put_thread(f, wait_row[i], open_waits[i].number, open_waits[i].tid, open_waits[i].name, open_waits[i].prio);
         for (int i = 0; i < nmod; i++) {
             put64(f, modules[i].base);
             put64(f, modules[i].size);
@@ -479,6 +601,12 @@ static void *writer_main(void *arg) {
                 fwrite(&r, sizeof r, 1, f);
                 records++;
             }
+        }
+        for (unsigned i = 0; i < nopen_waits; i++) {
+            put32(f, wait_row[i]); put32(f, open_waits[i].n);
+            for (uint32_t j = 0; j < open_waits[i].n; j++) open_waits[i].rec[j].t1 = ticks1;
+            fwrite(open_waits[i].rec, sizeof(ProfRec), open_waits[i].n, f);
+            records += open_waits[i].n;
         }
         if (frame_seen) {
             ProfRec r = {ticks1, 0, atomic_load(&g_prof_frame) + 1, 0, PROF_FRAME};
@@ -509,6 +637,7 @@ void prof_stop(void) {
     if (atomic_load(&state) != CAPTURING) { pthread_mutex_unlock(&control_lock); return; }
     atomic_store(&state, WRITING);
     __atomic_store_n(&g_prof_on, 0, __ATOMIC_SEQ_CST);
+    snapshot_waits();
     ticks1 = prof_ticks();
     ns1 = plat_now_ns();
     if (atomic_load(&stop_requested)) {

@@ -289,7 +289,7 @@ static void *queue_thread(void *arg) {
     pthread_mutex_lock(&g_q_lock);
     for (;;) {
         while (g_q_done == g_q_put && !atomic_load_explicit(&q_stopping, memory_order_acquire)) {
-            SW_ZONE("queue idle");
+            SW_WAIT("queue idle");
             pthread_cond_wait(&g_q_work, &g_q_lock);
         }
         if (atomic_load_explicit(&q_stopping, memory_order_acquire)) break;  // (exit) window gone; the rest go unrun
@@ -313,7 +313,7 @@ static void *queue_thread(void *arg) {
 // (g_q_lock held; returns with it held) until done(): the guest thread's core let go meanwhile
 static void queue_block(bool (*done)(uint64_t), uint64_t arg) {
     while (!done(arg) && !atomic_load_explicit(&q_stopping, memory_order_acquire)) {
-        SW_ZONE("queue wait");
+        SW_WAIT("queue wait");
         pthread_mutex_unlock(&g_q_lock);
         kernel_host_work_begin();
         pthread_mutex_lock(&g_q_lock);
@@ -445,7 +445,7 @@ NVN(nvnSyncFinalize) {
 NVN(nvnSyncSetDebugLabel) { (void)c; }
 void renderer_flush(void);
 NVN(nvnSyncWait) {  // NVN_SYNC_WAIT_RESULT_ALREADY_SIGNALED
-    SW_ZONE("nvnSyncWait");
+    SW_WAIT("nvnSyncWait");
     static int flush = -1;
     static uint64_t n;
     if (flush < 0) flush = getenv("SAVAGEWIND_SYNC_FLUSH") ? 1 : 0;
@@ -1449,7 +1449,7 @@ uint64_t g_pace_sleep_ns;  // (VK_PROF hitch lines) time present_pace slept
 // (its minimum interval), so the present goes out at once instead of waiting here after the frame was made, which is
 // the delay Reflex takes away. The grid stays for the game's clock while the presents keep within a period of it.
 static void present_pace(int interval) {
-    SW_ZONE("present pace");
+    SW_WAIT("present pace");
     static int cap = -1;
     static uint64_t last;
     if (cap < 0) cap = getenv("SAVAGEWIND_FPS_CAP") ? atoi(getenv("SAVAGEWIND_FPS_CAP")) : 60;

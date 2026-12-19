@@ -129,11 +129,15 @@ static inline void prof_acc_exit(ProfZone *z) {
         prof_acc_add_gen(z->gen, z->site, prof_ticks() - z->t0);
 }
 
+ProfZone prof_wait_begin(ProfSite *s);
+void prof_wait_exit(ProfZone *z);
+
 #define PROF_CAT2(a, b) a##b
 #define PROF_CAT(a, b) PROF_CAT2(a, b)
 
 #ifdef SW_PROF_DISABLE
 #define SW_ZONE(name) ((void)0)
+#define SW_WAIT(name) ((void)0)
 #define SW_ACC(name) ((void)0)
 #define SW_COUNT(name, n) ((void)0)
 #define SW_TALLY(name) ((void)0)
@@ -142,6 +146,10 @@ static inline void prof_acc_exit(ProfZone *z) {
     static ProfSite PROF_CAT(prof_site_, __LINE__) = {name, 0}; \
     __attribute__((cleanup(prof_zone_exit), unused)) ProfZone PROF_CAT(prof_zone_, __LINE__) = prof_enabled() ? \
         prof_zone_begin(&PROF_CAT(prof_site_, __LINE__)) : (ProfZone){0}
+#define SW_WAIT(name) \
+    static ProfSite PROF_CAT(prof_site_, __LINE__) = {name, 0}; \
+    __attribute__((cleanup(prof_wait_exit), unused)) ProfZone PROF_CAT(prof_zone_, __LINE__) = \
+        prof_wait_begin(&PROF_CAT(prof_site_, __LINE__))
 #define SW_ACC(name) \
     static ProfSite PROF_CAT(prof_site_, __LINE__) = {name, 0}; \
     __attribute__((cleanup(prof_acc_exit), unused)) ProfZone PROF_CAT(prof_zone_, __LINE__) = prof_enabled() ? \

@@ -2732,7 +2732,7 @@ static void *present_thread(void *arg) {
     pthread_mutex_lock(&pres_m);
     for (;;) {
         while (!presq_n && !atomic_load_explicit(&pres_stopping, memory_order_acquire)) {
-            SW_ZONE("present idle");
+            SW_WAIT("present idle");
             pthread_cond_wait(&pres_cv, &pres_m);
         }
         if (atomic_load_explicit(&pres_stopping, memory_order_acquire)) {  // (exit) window gone; nothing to present
@@ -3288,7 +3288,7 @@ static bool frame_begin(const float clear[4], bool hdr_game) {
     }
     if (!w || !h || (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED) || covered) return false;
     uint64_t tp = SDL_GetTicksNS();
-    { SW_ZONE("present/wait_room"); present_wait_room(); }
+    { SW_WAIT("present/wait_room"); present_wait_room(); }
     g_present_split[4] += SDL_GetTicksNS() - tp;
     float white;  // (HDR turned on or off, the window moved to another display, Video > HDR changed)
     bool hdr = hdr_wanted(&white);
@@ -3307,11 +3307,11 @@ static bool frame_begin(const float clear[4], bool hdr_game) {
     slot = (slot + 1) % FRAMES;
     if (!acquire_sem[slot]) acquire_sem[slot] = binary_semaphore();
     uint64_t tw = SDL_GetTicksNS();
-    { SW_ZONE("present/slot_wait"); vk_wait_seq(slot_seq[slot]); }
+    { SW_WAIT("present/slot_wait"); vk_wait_seq(slot_seq[slot]); }
     g_present_split[5] += SDL_GetTicksNS() - tw;
     uint64_t ta = SDL_GetTicksNS();
     VkResult r;
-    { SW_ZONE("present/acquire"); r = acquire_image(acquire_sem[slot], &cur_frame.image); }
+    { SW_WAIT("present/acquire"); r = acquire_image(acquire_sem[slot], &cur_frame.image); }
     g_present_split[0] += SDL_GetTicksNS() - ta;
     if (r == VK_ERROR_OUT_OF_DATE_KHR) {
         recreate_swapchain();

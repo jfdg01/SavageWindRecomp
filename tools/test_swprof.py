@@ -17,7 +17,7 @@ import swprof  # noqa: E402
 TPM = 1000  # ticks per ms: the header's two clocks run 1000 ticks per 1e6 ns
 
 
-def build(sites, threads, records, modules=()):
+def build(sites, threads, records, modules=(), tail=10):
     """sites {id: name}; threads [name or (name, number, priority)]; records [(thread, t0, t1, val, site, kind)] in ticks;
     modules [(base, size, bias, kind, name)]."""
     body = b''
@@ -37,7 +37,7 @@ def build(sites, threads, records, modules=()):
         chunks += swprof.CHUNK.pack(th, len(recs))
         for _, a, b, val, site, kind in recs:
             chunks += swprof.REC.pack(a, b, val, site, kind)
-    end_ticks = max(r[2] for r in records) + 10
+    end_ticks = max(r[2] for r in records) + tail
     header = swprof.HEADER.pack(b'SWPROF01', swprof.VERSION, swprof.REC.size, 0, 0, end_ticks, end_ticks * 1000000 // TPM,
                                 1700000000, len(sites), len(threads), len(by_thread), len(modules))
     return header + body + chunks

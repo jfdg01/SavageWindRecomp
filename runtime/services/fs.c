@@ -2441,7 +2441,7 @@ static void storage(Service *s, IpcReq *req, IpcResp *resp) {
         kernel_host_work_begin();
         ssize_t n;
         {
-            SW_ZONE("file read");
+            SW_WAIT("file read");
             uint64_t ft0 = plat_now_ns();
 #ifdef _WIN32
             // (the heap's pages commit as they are touched: a mod's file, or any from one romfs.bin, read into pages nothing had
@@ -2894,7 +2894,7 @@ static void file_op(Service *s, IpcReq *req, IpcResp *resp) {
         } else if (f->fd < 0) {
             n = 0;
         } else {
-            SW_ZONE("file read");
+            SW_WAIT("file read");
             uint64_t ft0 = plat_now_ns();
             guest_os_write_begin(b->addr, size > 0 ? (uint64_t)size : 0);  // (opt tex_track: pread into read-only pages fails)
             n = pread(f->fd, (void *)(uintptr_t)b->addr, (size_t)size, off);

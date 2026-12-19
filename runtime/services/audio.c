@@ -1166,6 +1166,7 @@ static bool sdk_wait(pthread_cond_t *cv, bool *flag, uint64_t timeout_ns) {
         ts.tv_sec += (time_t)(timeout_ns / 1000000000);
         ts.tv_nsec += (long)(timeout_ns % 1000000000);
         if (ts.tv_nsec >= 1000000000) { ts.tv_sec++; ts.tv_nsec -= 1000000000; }
+        SW_WAIT("audio wait");
         pthread_cond_timedwait(cv, &g_sdk_lock, &ts);
     }
     bool got = *flag;

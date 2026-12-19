@@ -241,7 +241,7 @@ static void core_acquire(KThread *t) {
     while ((k->owner || !core_next(k, t)) && !g_rt_unwind) {
         if (!wait_from) {
             wait_from = plat_now_ns();
-            if (prof_enabled()) core_wait = prof_zone_begin(&core_wait_site);
+            core_wait = prof_wait_begin(&core_wait_site);
         }
         if (one && listed) {
             t->core_cv_own = true;
@@ -261,7 +261,7 @@ static void core_acquire(KThread *t) {
     core_best_update(k);
     t->core_held = k->owner == t ? idx : -1;
     kmutex_unlock(&k->m);
-    prof_zone_exit(&core_wait);
+    prof_wait_exit(&core_wait);
     if (wait_from) perfcount_add(PC_CORE_WAITS, 1), perfcount_add(PC_CORE_WAIT_NS, plat_now_ns() - wait_from);
 }
 
@@ -344,7 +344,7 @@ void rt_loop_preempt(Cpu *c) {
 // svcSleepThread with a time: a function of its own (not inlined) so the profiler's sampler sees a sleeping thread as
 // waiting by its stack (tools/swprof.py WAIT_FUNCS), even a sleep that began before the capture did.
 static __attribute__((noinline)) void guest_sleep(uint64_t ns) {
-    SW_ZONE("guest sleep");
+    SW_WAIT("guest sleep");
     for (uint64_t end = plat_now_ns() + ns, now; !g_rt_unwind && (now = plat_now_ns()) < end;)
         plat_wait_until_ns(end - now < 50000000 ? end : now + 50000000);  // (not nanosleep: see plat_wait_until_ns)
 }
@@ -852,7 +852,7 @@ static uint32_t block_current(int64_t timeout_ns) {
     WaitKind kind = t->wait_kind;
     extern bool nvn_timeline(void);
     uint64_t tl_t0 = nvn_timeline() ? plat_now_ns() : 0, tl_addr = t->wait_addr;
-    SW_ZONE("kernel wait");  // (the profiler: a guest thread blocked on a mutex, condvar, address or handle)
+    SW_WAIT("kernel wait");  // (the profiler: a guest thread blocked on a mutex, condvar, address or handle)
     if (timeout_ns >= 0) deadline(&ts, timeout_ns);
     waitlist_add(t);
     while (t->wait_kind != WAIT_NONE) {
@@ -1078,7 +1078,7 @@ static uint32_t svc_wait_synchronization(uint64_t handles_ptr, int32_t count, in
         uint64_t tl_t0 = nvn_timeline() ? plat_now_ns() : 0;
         bool ok;
         {
-            SW_ZONE("kernel wait (handles)");
+            SW_WAIT("kernel wait (handles)");
             do ok = kwait(timeout < 0 ? -1 : timeout, &ts);
             while (ok && !sync_ready(t));
         }

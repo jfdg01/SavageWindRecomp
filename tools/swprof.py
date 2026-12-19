@@ -36,7 +36,7 @@ MOD_RUNTIME, MOD_GAME, MOD_OTHER = 1, 2, 3
 GPU_IDLE = '(gpu idle)'
 # zones in which a thread is waiting for something, not working: a sample inside one counts as waiting
 WAIT_ZONES = {'kernel wait', 'kernel wait (handles)', 'guest sleep', 'gpu_wait', 'present pace', 'wait for recorder submit',
-              'recorder drain', 'recorder ring full', 'queue wait', 'queue idle', 'recorder idle', 'present idle'}
+              'recorder drain', 'recorder ring full', 'queue wait', 'queue idle', 'recorder idle', 'present idle', 'audio wait'}
 # Runtime functions that only wait (for a kernel object, for work, for one of the four cores). A sample whose stack is in
 # the system below one of them is waiting even with no wait zone around it: a wait that began before the capture did has
 # no zone (its stamp was not taken), and some waits have none.
