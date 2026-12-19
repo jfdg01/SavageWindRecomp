@@ -85,6 +85,9 @@ class LifecycleTest(unittest.TestCase):
             self.assertAlmostEqual(start, 0)
             self.assertAlmostEqual(left, 0)
 
+    def test_a_capture_waits_for_a_requested_reboot(self):
+        self.assertEqual([n for _, n in self.run_case('reboot').frame_marks], [101, 102])
+
     def test_single_frame_has_both_boundaries(self):
         cap = self.run_case('one')
         self.assertEqual([n for _, n in cap.frame_marks], [100, 101])

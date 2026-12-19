@@ -401,8 +401,9 @@ void prof_frame(uint64_t frame) {
         }
     }
     if (env_first >= 0 && !env_done && frame >= (uint64_t)env_first && atomic_load(&state) == IDLE) {
-        env_done = 1;
-        if (prof_start()) {
+        bool started = prof_start();
+        env_done = started || !rt_reboot_requested();
+        if (started) {
             env_stop_at = env_count > 0 ? frame + (uint64_t)env_count : 0;
             env_gen = prof_generation();
         }
@@ -438,7 +439,7 @@ const char *prof_last_file(void) {
 
 bool prof_start(void) {
     pthread_mutex_lock(&control_lock);
-    if (atomic_load(&state) != IDLE) { pthread_mutex_unlock(&control_lock); return false; }
+    if (atomic_load(&state) != IDLE || rt_reboot_requested()) { pthread_mutex_unlock(&control_lock); return false; }
     pthread_once(&cursor_once, init_cursor_key);
     if (!pool) {
         const char *mb = getenv("SAVAGEWIND_PROF_MB");

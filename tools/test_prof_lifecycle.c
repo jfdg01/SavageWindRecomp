@@ -16,6 +16,8 @@
 static pthread_t sampled;
 static int sample_main;
 static atomic_int reap_snapshot, reaped, victim_ready, victim_exit;
+static int reboot_requested;
+int rt_reboot_requested(void) { return reboot_requested; }
 uint64_t plat_thread_id(void) { return (uint64_t)(uintptr_t)pthread_self(); }
 uint64_t plat_now_ns(void) {
     struct timespec t;
@@ -186,6 +188,14 @@ int main(int argc, char **argv) {
         assert(prof_start()); prof_frame(2000);
         assert(prof_active());
         prof_stop(); idle();
+    } else if (!strcmp(argv[1], "reboot")) {
+        setenv("SAVAGEWIND_PROF", "100:1", 1);
+        reboot_requested = 1;
+        assert(!prof_start());
+        prof_frame(100);
+        assert(!prof_active());
+        reboot_requested = 0;
+        prof_frame(101); usleep(10000); prof_frame(102); idle();
     } else if (!strcmp(argv[1], "one")) {
         setenv("SAVAGEWIND_PROF", "100:1", 1);
         prof_frame(100); usleep(10000); prof_frame(101); idle();

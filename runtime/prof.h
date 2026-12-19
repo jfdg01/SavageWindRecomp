@@ -27,7 +27,7 @@ extern "C" {
 #endif
 
 // ---- control (any thread; the command layer, the hotkey and the environment variable call these)
-bool prof_start(void);             // false: already running, still writing the last file, or no memory
+bool prof_start(void);             // false: already running, still writing the last file, a reboot is pending, or no memory
 void prof_stop(void);              // ends the capture; the file is written in the background
 bool prof_toggle(void);            // start, stop, or acknowledge a full buffer; true = now capturing
 bool prof_active(void);

@@ -18,6 +18,7 @@
 static pthread_t g_sampled[8];
 static int g_nsampled;
 static pthread_mutex_t g_sampled_lock = PTHREAD_MUTEX_INITIALIZER;
+int rt_reboot_requested(void) { return 0; }
 int kernel_running_threads(pthread_t *host, uint32_t *handle, uint64_t *entry, int max) {
     pthread_mutex_lock(&g_sampled_lock);
     int n = g_nsampled < max ? g_nsampled : max;
