@@ -47,7 +47,7 @@ LOAD_SECONDS = 120
 RESAMPLES = 10000
 
 LOAD_LINE = re.compile(r'\[load\] (cost|after) (.*)')
-VERSION_LINE = re.compile(r'^\[savagewind\] (.*)$', re.M)
+VERSION_LINE = re.compile(r'\[savagewind\] (.*)$', re.M)
 GPU_LINE = re.compile(r'\[vk\] (?:GPU|device|Vulkan device)[^\n]*')
 
 
