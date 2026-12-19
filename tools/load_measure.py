@@ -5,12 +5,14 @@ import ctypes
 import datetime
 import glob
 import hashlib
+import json
 import math
 import mmap
 import os
 import random
 import re
 import shutil
+import signal
 import statistics
 import subprocess
 import sys
@@ -20,10 +22,14 @@ import urllib.request
 import zipfile
 
 try:
-    from . import perf_routes, swctl
+    from . import botw_save_convert, perf_routes, swctl, travel_check
+    from .travel_check import Broken, ImageDiffers
 except ImportError:
+    import botw_save_convert
     import perf_routes
     import swctl
+    import travel_check
+    from travel_check import Broken, ImageDiffers
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 INI = os.path.join(ROOT, 'tools', 'load_measure.ini')
@@ -33,6 +39,11 @@ CACHE = os.path.join(ROOT, 'build', 'load-cache')
 SAVE_URL = 'https://github.com/Torphedo/BOTW-CompletedSaveFile/releases/download/1.0/Switch-100.zip'
 SAVE_ZIP_SHA256 = 'ea56c064c2674cc926e2273eca2f4ba3c1df143f4dba6af993444168ff25b020'
 SAVE_SLOT = '3'
+REFERENCE = os.path.join(ROOT, 'build', 'travel-reference')
+SAVE_DATA = os.path.join(ROOT, 'tools', 'travel_save_data.txt')
+BOOTUP = os.path.join(GAME_FILES, 'romfs', 'Pack', 'Bootup.pack')
+SHOTS = 6
+FULL_SETTINGS = {'frame_rate': '60', 'weather': 'cloudy'}
 
 CIRCUIT = ('Kakariko', 'Rito', 'Gerudo', 'Zora')
 SHRINES = {'Kakariko': "Ta'loh Naeg", 'Rito': 'Akh Va\'quot', 'Gerudo': 'Daqo Chisay', 'Zora': "Ne'ez Yohma"}
@@ -74,10 +85,10 @@ def parse_loads(text):
 def boot_rows(text):
     loads = parse_loads(text)
     if len(loads) != len(LOADS):
-        raise Discard('una carga falla: el log tiene {} cargas de {}'.format(len(loads), len(LOADS)))
+        raise Broken('una carga falla: el log tiene {} cargas de {}'.format(len(loads), len(LOADS)))
     for load, (place, lap) in zip(loads, LOADS):
         if 'post_seconds' not in load:
-            raise Discard('una carga falla: falta la línea de los 5 s después de {}'.format(place))
+            raise Broken('una carga falla: falta la línea de los 5 s después de {}'.format(place))
         load.update(place=place, lap=lap)
     return loads
 
@@ -237,11 +248,11 @@ def drop_game_files():
                 os.posix_fadvise(fd, 0, 0, os.POSIX_FADV_DONTNEED)
                 at = libc.mmap(None, size, mmap.PROT_READ, mmap.MAP_SHARED, fd, 0)
                 if at == ctypes.c_void_p(-1).value:
-                    raise OSError(ctypes.get_errno(), 'mmap', name)
+                    raise Discard('mmap falla en {}'.format(name))
                 pages = (size + mmap.PAGESIZE - 1) // mmap.PAGESIZE
                 resident = ctypes.create_string_buffer(pages)
                 if libc.mincore(at, size, resident):
-                    raise OSError(ctypes.get_errno(), 'mincore', name)
+                    raise Discard('mincore falla en {}'.format(name))
                 libc.munmap(at, size)
                 total += pages
                 left += sum(b & 1 for b in resident.raw) if any(resident.raw) else 0
@@ -323,10 +334,10 @@ def wait_load(proc, run_dir, count, seconds, what, mark=lambda: None):
         if sum('post_seconds' in load for load in parse_loads(read_log(run_dir))) >= count:
             return
         if proc.poll() is not None:
-            raise Discard('una carga falla: el juego se cierra en {} (código {})'.format(what, proc.returncode))
+            raise Broken('una carga falla: el juego se cierra en {} (código {})'.format(what, proc.returncode))
         mark()
         time.sleep(0.5)
-    raise Discard('una carga falla: {} no acaba en {} s'.format(what, seconds))
+    raise Broken('una carga falla: {} no acaba en {} s'.format(what, seconds))
 
 
 def game_env(run_dir, changes, port):
@@ -346,13 +357,78 @@ def start(exe, run_dir, env):
     return proc, log
 
 
-def boot(args, exe, mode, run_dir):
+def shoot(game):
+    path = os.path.join(ROOT, 'build', 'travel-shot.png')
+    game.cmd('shot', os.path.relpath(path, ROOT))
+    return travel_check.read_png(path), path
+
+
+def saved_changes(game, run_dir, i, names):
+    def kept(n):
+        return os.path.join(run_dir, 'partida-{}.sav'.format(n)) if n >= 0 else os.path.join(SAVE, SAVE_SLOT, 'game_data.sav')
+    shutil.copy(travel_check.ask_save(game, os.path.join(run_dir, 'save'), LOADS[i][0]), kept(i))
+    return travel_check.changed(*(travel_check.read_save(kept(n)) for n in (i - 1, i)), names)
+
+
+def save_names():
+    return {h: flag.name for h, flag in botw_save_convert.Format(BOOTUP).flags.items()}
+
+
+def checker(reference, full, names):
+    allowed = set(read_text(SAVE_DATA).splitlines())
+
+    def visit(game, run_dir, i):
+        place = LOADS[i][0]
+        wanted = reference['places'][place]
+        here = travel_check.check_state(game.cmd('state'), game.cmd('pos'), place, wanted['pos'])
+        if full:
+            travel_check.check_image(place, wanted, lambda: shoot(game)[0],
+                                     os.path.join(run_dir, 'imagen-{}-{}.png'.format(i, place)))
+            travel_check.check_save(place, saved_changes(game, run_dir, i, names), reference['always'][i], allowed)
+            travel_check.check_stick(place, travel_check.move_stick(game), wanted['stick'])
+        return here
+    return visit
+
+
+def recorder(seen, names):
+    def visit(game, run_dir, i):
+        if i == 0:
+            seen.clear()
+        place = LOADS[i][0]
+        here = travel_check.check_state(game.cmd('state'), game.cmd('pos'), place)
+        grids, pngs = [], []
+        for n in range(SHOTS):
+            image, path = shoot(game)
+            pngs.append(shutil.move(path, os.path.join(run_dir, 'captura-{}-{}-{}.png'.format(i, place, n))))
+            grids.append(travel_check.grid(image))
+        seen.append({'place': place, 'pos': here, 'grids': grids, 'pngs': pngs,
+                     'changed': saved_changes(game, run_dir, i, names), 'stick': travel_check.move_stick(game)})
+        return here
+    return visit
+
+
+def load_again(args, exe, run_dir, env, target):
+    run_dir = os.path.join(run_dir, 'recarga')
+    os.makedirs(run_dir)
+    proc, log = start(exe, run_dir, env)
+    game = None
+    try:
+        game = perf_routes.Game(args.port)
+        wait_load(proc, run_dir, 1, BOOT_SECONDS, 'la partida guardada')
+        travel_check.check_state(game.cmd('state'), game.cmd('pos'), 'la partida guardada', target)
+    finally:
+        perf_routes.stop_game(game, proc, log)
+
+
+def boot(args, exe, mode, run_dir, visit=None, full=False):
     check_governor()
     shutil.rmtree(run_dir, ignore_errors=True)
     os.makedirs(run_dir)
     check_machine(perf_routes.others(ROOT), 0)
     disk = game_files_disk()
-    env = game_env(run_dir, args.set, args.port)
+    env = game_env(run_dir, args.set + list(FULL_SETTINGS.items()) * full, args.port)
+    if full and args.visible:
+        del env['SAVAGEWIND_HIDDEN']
     if mode == 'cold':
         drop_game_files()
     t0, busy0, own0 = time.monotonic(), cpu_seconds(), cpu_seconds(os.getpid())
@@ -366,32 +442,40 @@ def boot(args, exe, mode, run_dir):
         marks.append((time.monotonic() - t0, *disk_mb(proc.pid, disk), len(samples)))
 
     try:
-        mark()
-        game = perf_routes.Game(args.port)
-        wait_load(proc, run_dir, 1, BOOT_SECONDS, 'Continuar', mark)
-        for i, (place, _) in enumerate(LOADS[1:], 2):
-            if mode == 'cold':
-                drop_game_files()
+        try:
             mark()
-            game.cmd('travel', SHRINES[place])
-            wait_load(proc, run_dir, i, LOAD_SECONDS, place, mark)
-        own = cpu_seconds(proc.pid) + cpu_seconds(os.getpid()) - own0
-        share = other_cpu_share(cpu_seconds() - busy0, own, time.monotonic() - t0)
-        check_machine(perf_routes.others(ROOT), share)
+            game = perf_routes.Game(args.port)
+            for i, (place, _) in enumerate(LOADS):
+                if i:
+                    if mode == 'cold':
+                        drop_game_files()
+                    mark()
+                    game.cmd('travel', SHRINES[place])
+                wait_load(proc, run_dir, i + 1, LOAD_SECONDS if i else BOOT_SECONDS, place, mark)
+                if full:
+                    game.cmd('time', HOUR)
+                here = visit(game, run_dir, i) if visit else None
+            own = cpu_seconds(proc.pid) + cpu_seconds(os.getpid()) - own0
+            share = other_cpu_share(cpu_seconds() - busy0, own, time.monotonic() - t0)
+            check_machine(perf_routes.others(ROOT), share)
+        finally:
+            stop.set()
+            perf_routes.stop_game(game, proc, log)
+        if full:
+            load_again(args, exe, run_dir, env, here)
     except (OSError, ValueError, RuntimeError) as e:
-        raise Discard('una carga falla: {}'.format(e))
+        check_machine(perf_routes.others(ROOT), 0)
+        raise e if isinstance(e, Broken) else Broken('una carga falla: {}'.format(e))
     finally:
-        stop.set()
-        perf_routes.stop_game(game, proc, log)
         shutil.rmtree(os.path.join(run_dir, 'save'), ignore_errors=True)
     turbo = read_text(TURBO) if os.path.exists(TURBO) else ''
     return [dict(load, turbo=turbo, **conditions(load, marks, samples)) for load in boot_rows(read_log(run_dir))]
 
 
-def boot_twice(args, exe, mode, run_dir, discards):
+def boot_twice(args, exe, mode, run_dir, discards, visit=None, full=False):
     for attempt in ('', '-repetido'):
         try:
-            return boot(args, exe, mode, run_dir + attempt)
+            return boot(args, exe, mode, run_dir + attempt, visit, full)
         except Discard as e:
             discards.append('{}{}: {}'.format(os.path.basename(run_dir), attempt, e))
             print('Descartado', discards[-1], flush=True)
@@ -423,22 +507,104 @@ def run_facts(versions, changes, save):
                     ('Partida', '`{}`'.format(save))]
 
 
+def reference_facts(changes, save):
+    changes = dict(changes, **FULL_SETTINGS)
+    return {'GPU y driver': driver(), 'Partida': save,
+            'Ajustes': 'load_measure.ini {}'.format(sha256(INI)[:12]) +
+                       ''.join(', {} = {}'.format(*c) for c in sorted(changes.items()))}
+
+
+def read_reference(facts):
+    path = os.path.join(REFERENCE, 'reference.json')
+    if not os.path.exists(path):
+        raise SystemExit('Falta la referencia de la prueba de viaje. Grábala con la versión sin tocar y --record.')
+    reference = json.loads(read_text(path))
+    for key, value in facts.items():
+        if reference['facts'][key] != value:
+            raise SystemExit('La referencia es de otra máquina o de otros ajustes: {}, {} → {}. Grábala otra vez con la '
+                             'versión sin tocar y --record.'.format(key, reference['facts'][key], value))
+    return reference
+
+
+def record(args, exe, facts, out):
+    visits, names, discards = [], save_names(), []
+    origin = dict(facts, Ejecutable=sha256(exe))
+    for i in range(1, args.boots + 1):
+        done = os.path.join(out, 'arranque-{}.json'.format(i))
+        if os.path.exists(done):
+            kept = json.loads(read_text(done))
+            if kept['origin'] != origin:
+                raise SystemExit('{} es de otra versión, otra máquina u otros ajustes. Usa otra carpeta.'.format(done))
+            visits.append(kept['seen'])
+            continue
+        print('Grabo la referencia, arranque', i, flush=True)
+        seen = []
+        try:
+            if not boot_twice(args, exe, 'warm', os.path.join(out, 'referencia-{}'.format(i)), discards, recorder(seen, names), True):
+                raise SystemExit('La referencia no se graba: {}'.format('; '.join(discards)))
+        except Broken as e:
+            raise SystemExit('La referencia está rota: {}'.format(e))
+        with open(done + '.tmp', 'w', encoding='utf-8') as f:
+            json.dump({'origin': origin, 'seen': seen}, f, default=sorted)
+        os.replace(done + '.tmp', done)
+        visits.append(seen)
+    reference = dict(travel_check.merge(visits), facts=facts)
+    shutil.rmtree(REFERENCE, ignore_errors=True)
+    os.makedirs(REFERENCE)
+    for place, wanted in reference['places'].items():
+        wanted['pngs'] = [shutil.copy(png, os.path.join(REFERENCE, '{}-{}.png'.format(place, n)))
+                          for n, png in enumerate(wanted['pngs'], 1)]
+    with open(os.path.join(REFERENCE, 'reference.json'), 'w', encoding='utf-8') as f:
+        json.dump(reference, f)
+    new = set().union(*(v['changed'] for boot_visits in visits for v in boot_visits)) - set(read_text(SAVE_DATA).splitlines())
+    print('Referencia grabada en', REFERENCE)
+    print('Datos de la partida fuera de {}:'.format(os.path.relpath(SAVE_DATA, ROOT)), *sorted(new) or ['ninguno'], sep='\n')
+
+
 def run(args):
-    versions = {'A': executable(args.a), 'B': executable(args.b)}
+    versions = {'A': executable(args.a)}
+    if args.b:
+        versions['B'] = executable(args.b)
     names = list(versions)
     save = prepare_save()
+    facts = reference_facts(args.set, save)
+    reference = None if args.record else read_reference(facts)
     out = args.out or os.path.join(ROOT, 'build', 'loads', datetime.datetime.now().strftime('%Y%m%d-%H%M%S'))
-    os.makedirs(out)
+    os.makedirs(out, exist_ok=args.record)
     with open(os.path.join(out, 'measure.pid'), 'w') as f:
         f.write('{}\n'.format(os.getpid()))
+    if args.record:
+        return record(args, versions['A'], facts, out)
+    try:
+        measure(args, versions, names, save, reference, out)
+    except Broken as e:
+        what = 'La versión rompe' if not args.b else 'B rompe' if e.version == 'B' else 'La referencia está rota:'
+        text = '{}: {}'.format(e.version, e) if isinstance(e, ImageDiffers) else '{} {}'.format(what, e)
+        with open(os.path.join(out, 'summary.md'), 'w', encoding='utf-8') as f:
+            f.write('# Prueba de viaje\n\n{}\n'.format(text))
+        raise SystemExit('{}\n{}'.format(text, out))
+
+
+def measure(args, versions, names, save, reference, out):
+    full, cheap = checker(reference, True, save_names()), checker(reference, False, {})
+
+    def judged(name, *boot_args):
+        try:
+            return boot_twice(args, versions[name], *boot_args)
+        except Broken as e:
+            e.version = name
+            raise
     discards, rows = [], []
-    for name, exe in versions.items():
-        print('Lleno la caché de shaders con', name, flush=True)
-        if not boot_twice(args, exe, 'warm', os.path.join(out, 'cache-' + name), discards):
+    for name in names:
+        print('Prueba de viaje y caché de shaders con', name, flush=True)
+        if not judged(name, 'warm', os.path.join(out, 'cache-' + name), discards, full, True):
             raise SystemExit('La versión {} no acaba el recorrido.'.format(name))
+    if not args.b:
+        print('La prueba de viaje pasa.\n' + out)
+        return
     for mode, i, name in boot_plan(names, MODES if args.mode == 'both' else [args.mode], args.boots):
         run_dir = os.path.join(out, '{}-{}-{}'.format(mode, name, i))
-        loads = boot_twice(args, versions[name], mode, run_dir, discards) or []
+        loads = judged(name, mode, run_dir, discards, cheap) or []
         rows += [dict(version=name, mode=mode, boot=i, save_sha256=save, **load) for load in loads]
         print(mode, name, i, *('{:.0f}'.format(load['total_ms']) for load in loads), flush=True)
         if rows:
@@ -462,7 +628,10 @@ def setting(text):
 def main(argv=None):
     ap = argparse.ArgumentParser(description='Mide la espera total de dos versiones del runtime, y dice si B mejora a A.')
     ap.add_argument('a', help='la versión de referencia: un savagewind, su carpeta o su árbol')
-    ap.add_argument('b', help='la versión que se juzga')
+    ap.add_argument('b', nargs='?', help='la versión que se juzga; sin ella, solo la prueba de viaje de a')
+    ap.add_argument('--record', action='store_true',
+                    help='graba la referencia de la prueba de viaje con a, en --boots arranques; con la misma --out sigue tras un corte')
+    ap.add_argument('--visible', action='store_true', help='la prueba de viaje corre con la ventana a la vista')
     ap.add_argument('--mode', choices=('both', 'warm', 'cold'), default='both',
                     help='con los archivos del juego en memoria (warm), fuera de ella (cold) o los dos')
     ap.add_argument('--boots', type=int, default=5, help='arranques por versión y modo')
@@ -470,6 +639,7 @@ def main(argv=None):
                     help='cambia un ajuste del ini de medida en las dos versiones')
     ap.add_argument('--port', type=swctl.port_number, default=7790)
     ap.add_argument('--out', help='la carpeta del experimento (build/loads/<fecha>)')
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit('Parada.'))
     run(ap.parse_args(argv))
 
 

@@ -66,6 +66,8 @@ static void cmd_state(int argc, char **argv, ControlReply *r) {
     extern bool framepace_menu_ui(void), menu_is_open(void);
     control_field_bool(r, "game_menu", framepace_menu_ui());  // (the pause menu, the map, the inventory: a game menu is up)
     control_field_bool(r, "overlay_menu", menu_is_open());     // (Savage Wind's F1 menu)
+    control_field_bool(r, "loading_screen", framepace_loading_ui());
+    control_field_bool(r, "event", framepace_in_event());
 }
 
 // ---- time [freeze | unfreeze | set <0-24> | <0-24>]: with no argument just the hour; a bare number is the same as set
@@ -500,6 +502,16 @@ static void cmd_travel(int argc, char **argv, ControlReply *r) {
     control_field_str(r, "place", place->name);
     control_text(r, "Travelling to %s", place->name);
 }
+static void cmd_save(int argc, char **argv, ControlReply *r) {
+    (void)argv;
+    if (argc != 1) { control_fail(r, "Usage: save"); return; }
+    if (framepace_title_ui() || framepace_loading_ui() || framepace_menu_ui() || framepace_in_event() || !in_field()) {
+        control_fail(r, "The game only saves in the open world, out of menus and events");
+        return;
+    }
+    if (!game_save_request()) { control_fail(r, "save is not available in this game version"); return; }
+    control_text(r, "Asked the game for a save");
+}
 static void cmd_places(int argc, char **argv, ControlReply *r) {
     char store[24][64], *words[24];
     int nwords = split_words(argc, argv, store, words, 24);
@@ -537,7 +549,7 @@ void benchopt_control_init(void);  // runtime/benchopt.c (opt, replay)
 
 void control_game_init(void) {
     static const ControlCmd player[] = {
-        {"state", "", "Frame number, uptime, fps and hour", cmd_state, CONTROL_PLAYER | CONTROL_READ},
+        {"state", "", "Frame number, uptime, fps, hour, and which menu, loading screen or event is up", cmd_state, CONTROL_PLAYER | CONTROL_READ},
         {"pos", "", "Show the position and copy it as a line for goto or an issue", cmd_pos, CONTROL_PLAYER | CONTROL_READ},
         {"camera", "", "Show the camera position and direction", cmd_camera, CONTROL_PLAYER | CONTROL_READ},
         {"gameopt", "<id> [value]", "Read or set one of the game's own options (game_flags.h)", cmd_gameopt, 0},
@@ -553,6 +565,7 @@ void control_game_init(void) {
         {"shot", "<file>", "Save a screenshot as PNG", cmd_shot, 0},
         {"goto", "<x> <y> <z> | <swr:1 line> | <place>", "Go to coordinates, a place from pos or report, or a shrine, Korok, tower, stable, village by number or name", cmd_goto, 0},
         {"travel", "<shrine>", "The game's own fast travel to an activated shrine, by number or name", cmd_travel, 0},
+        {"save", "", "Ask the game for one of its own autosaves", cmd_save, 0},
         {"places", "[<kind>] [words]", "List the places goto knows (shrine, tower, stable, village, landmark, korok)", cmd_places, 0},
         {"tp", "<x> <y> <z> | <swr:1 line> | <place>", "Same as goto", cmd_goto, 0},
         {"bloodmoon", "", "The game's own blood moon: its cutscene, and the monsters and materials back", cmd_bloodmoon, 0},

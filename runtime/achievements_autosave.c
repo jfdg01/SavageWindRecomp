@@ -22,10 +22,28 @@ static _Atomic uint64_t want_ns;  // when an unlock asked for a save (0: none)
 static _Atomic uint64_t saved_ns; // the last save write
 static uint64_t last_try_ns;      // (the game thread's)
 static int tries;
+static _Atomic bool save_asked;
 
 RT_ON_RESET(ach_autosave_reset) {
     atomic_store(&want_ns, 0);
     last_try_ns = 0, tries = 0;
+    atomic_store(&save_asked, false);
+}
+
+bool game_save_request(void) {
+    if (!g_site.autosave_request || !g_site.save_mgr) return false;
+    atomic_store(&save_asked, true);
+    return true;
+}
+
+static bool call_autosave(Cpu *c) {
+    uint64_t mgr = LD64(g_site.save_mgr);
+    if (!mgr) return false;
+    Cpu keep = *c;
+    c->x[0] = mgr, c->x[1] = 0, c->x[2] = 1;
+    guest_call(c, g_site.autosave_request);
+    *c = keep;
+    return true;
 }
 
 void ach_autosave_wanted(void) {
@@ -38,6 +56,7 @@ void ach_autosave_note_write(void) { atomic_store(&saved_ns, plat_now_ns()); }
 
 // The game thread, once a frame in play (rt_item_tick)
 void rt_ach_autosave_tick(Cpu *c) {
+    if (atomic_exchange(&save_asked, false) && call_autosave(c)) LOG("[save] asked the game for a save\n");
     uint64_t w = atomic_load_explicit(&want_ns, memory_order_relaxed);
     if (!w) return;
     uint64_t now = plat_now_ns();
@@ -57,12 +76,7 @@ void rt_ach_autosave_tick(Cpu *c) {
         atomic_store(&want_ns, 0), tries = 0;
         return;
     }
-    uint64_t mgr = LD64(g_site.save_mgr);
-    if (!mgr) return;
-    Cpu keep = *c;
-    c->x[0] = mgr, c->x[1] = 0, c->x[2] = 1;
-    guest_call(c, g_site.autosave_request);
-    *c = keep;
+    if (!call_autosave(c)) return;
     tries++, last_try_ns = now;
     LOG("[achievements] autosave requested (%d)\n", tries);
 }

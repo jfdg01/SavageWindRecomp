@@ -134,6 +134,7 @@ int ach_unlocked_total(void);
 // is noted (services/fs.c)
 void ach_autosave_wanted(void);
 void ach_autosave_note_write(void);
+bool game_save_request(void);
 // ---- the sound of an unlock ----
 // A short "ya-ha-ha!" made from sine waves into out (at most max samples, mono 16-bit at `rate`); returns the sample count.
 size_t ach_synth_jingle(int16_t *out, size_t max, int rate);

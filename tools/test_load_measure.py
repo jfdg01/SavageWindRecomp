@@ -65,9 +65,9 @@ class Verdict(unittest.TestCase):
 
 class Discards(unittest.TestCase):
     def test_failed_load(self):
-        with self.assertRaisesRegex(lm.Discard, '8 cargas de 9'):
+        with self.assertRaisesRegex(lm.Broken, '8 cargas de 9'):
             lm.boot_rows(log(5000, loads=8))
-        with self.assertRaisesRegex(lm.Discard, '5 s'):
+        with self.assertRaisesRegex(lm.Broken, '5 s'):
             lm.boot_rows(log(5000, after=False))
 
     def test_slow_load_stays(self):
@@ -80,19 +80,100 @@ class Discards(unittest.TestCase):
         with self.assertRaisesRegex(lm.Discard, 'CPU'):
             lm.check_machine([], 0.5)
 
-    def test_repeats_once(self):
+    def boots(self, error):
         calls, notes = [], []
 
-        def boot(args, exe, mode, run_dir):
+        def boot(args, exe, mode, run_dir, visit, full):
             calls.append(run_dir)
-            raise lm.Discard('motivo')
-        real, lm.boot = lm.boot, boot
-        try:
-            self.assertIsNone(lm.boot_twice(None, None, 'warm', 'd', notes))
-        finally:
-            lm.boot = real
-        self.assertEqual(calls, ['d', 'd-repetido'])
-        self.assertEqual(len(notes), 2)
+            raise error
+        with mock.patch.object(lm, 'boot', boot):
+            try:
+                self.assertIsNone(lm.boot_twice(None, None, 'warm', 'd', notes))
+            finally:
+                self.calls = calls
+        return notes
+
+    def test_repeats_once(self):
+        self.assertEqual(len(self.boots(lm.Discard('motivo'))), 2)
+        self.assertEqual(self.calls, ['d', 'd-repetido'])
+
+    def test_broken_is_not_repeated(self):
+        with self.assertRaises(lm.Broken):
+            self.boots(lm.Broken('motivo'))
+        self.assertEqual(self.calls, ['d'])
+
+
+class Travel(unittest.TestCase):
+    def run_with(self, broken, *versions, error=lm.Broken):
+        def boot(args, exe, mode, run_dir, visit, full):
+            self.boots.append(os.path.basename(run_dir))
+            if self.boots[-1] == broken:
+                raise error('la imagen en Rito')
+            return lm.boot_rows(log(5000))
+        self.boots = []
+        with tempfile.TemporaryDirectory() as d, mock.patch.multiple(
+                lm, boot=boot, executable=lambda p: p, prepare_save=lambda: 'sha', read_reference=lambda f: {},
+                save_names=dict, run_facts=lambda *a: []):
+            lm.main([*versions, '--boots', '2', '--mode', 'warm', '--out', os.path.join(d, 'o')])
+
+    def test_verdicts(self):
+        with self.assertRaisesRegex(SystemExit, '^B rompe la imagen en Rito'):
+            self.run_with('cache-B', 'a', 'b')
+        self.assertEqual(self.boots, ['cache-A', 'cache-B'])
+        with self.assertRaisesRegex(SystemExit, '^B rompe'):
+            self.run_with('warm-B-1', 'a', 'b')
+        with self.assertRaisesRegex(SystemExit, '^La referencia está rota'):
+            self.run_with('cache-A', 'a', 'b')
+
+    def test_image_asks_for_a_review(self):
+        with self.assertRaisesRegex(SystemExit, '^B: la imagen en Rito'):
+            self.run_with('cache-B', 'a', 'b', error=lm.ImageDiffers)
+
+    def test_one_version(self):
+        self.run_with(None, 'a')
+        self.assertEqual(self.boots, ['cache-A'])
+        with self.assertRaisesRegex(SystemExit, '^La versión rompe'):
+            self.run_with('cache-A', 'a')
+
+    def test_recording_goes_on_after_a_stop(self):
+        def boot(args, exe, mode, run_dir, visit, full):
+            boots.append(os.path.basename(run_dir))
+            if stop == boots[-1]:
+                raise SystemExit('Parada.')
+            os.makedirs(run_dir)
+            png = os.path.join(run_dir, 'p.png')
+            open(png, 'w').close()
+            visit.append(
+                {'place': 'Rito', 'pos': [1, 2, 3], 'grids': [[[0, 0, 0]] * 2304], 'pngs': [png], 'changed': {'a'}, 'stick': [[1, 0]] * 4})
+            return [1]
+        with tempfile.TemporaryDirectory() as d:
+            exe, data, out = (os.path.join(d, n) for n in ('exe', 'data', 'o'))
+            for path in (exe, data):
+                open(path, 'w').close()
+            with mock.patch.multiple(lm, boot=boot, executable=lambda p: p, prepare_save=lambda: 'sha', save_names=dict,
+                                     recorder=lambda seen, names: seen, driver=lambda: 'x', REFERENCE=os.path.join(d, 'r'), SAVE_DATA=data):
+                command = [exe, '--record', '--boots', '2', '--out', out]
+                boots, stop = [], 'referencia-2'
+                with self.assertRaisesRegex(SystemExit, 'Parada'):
+                    lm.main(command)
+                boots, stop = [], None
+                lm.main(command)
+                self.assertEqual(boots, ['referencia-2'])
+                self.assertEqual(lm.read_reference({})['always'], [['a']])
+                with open(exe, 'w') as f:
+                    f.write('x')
+                with self.assertRaisesRegex(SystemExit, 'otra versión'):
+                    lm.main(command)
+
+    def test_reference_of_another_machine(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(lm, 'REFERENCE', d):
+            with self.assertRaisesRegex(SystemExit, 'Falta la referencia'):
+                lm.read_reference({'GPU y driver': 'x'})
+            with open(os.path.join(d, 'reference.json'), 'w') as f:
+                f.write('{"facts": {"GPU y driver": "y"}}')
+            with self.assertRaisesRegex(SystemExit, 'y → x'):
+                lm.read_reference({'GPU y driver': 'x'})
+            lm.read_reference({'GPU y driver': 'y'})
 
 
 class Machine(unittest.TestCase):

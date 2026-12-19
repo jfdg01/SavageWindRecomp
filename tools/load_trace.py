@@ -82,11 +82,11 @@ def main(argv=None):
         f.write('{}\n'.format(os.getpid()))
     discards = []
     print('Lleno la caché de shaders', flush=True)
-    if not lm.boot_twice(args, exe, 'warm', os.path.join(out, 'cache'), discards):
-        raise SystemExit('El ejecutable no acaba el recorrido: {}'.format('; '.join(discards)))
     try:
+        if not lm.boot_twice(args, exe, 'warm', os.path.join(out, 'cache'), discards):
+            raise SystemExit('El ejecutable no acaba el recorrido: {}'.format('; '.join(discards)))
         path = capture(args, exe, out)
-    except lm.Discard as e:
+    except (lm.Discard, lm.Broken) as e:
         raise SystemExit(str(e))
     facts = lm.run_facts({'Versión': (exe, os.path.join(out, 'cache'))}, args.set, save)
     facts += [('Viaje', args.place), ('Modo', lm.MODES[args.mode])]
