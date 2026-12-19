@@ -30,6 +30,10 @@ _Evita_: tiempo de carga
 La parte de la espera total en la que el juego muestra su pantalla con el consejo.
 _Evita_: tiempo de carga
 
+**Continuar**:
+La carga que lleva de la pantalla de título a la partida guardada. Empieza cuando el jugador elige esa opción.
+_Evita_: arranque, carga inicial
+
 **Viaje instantáneo**:
 Un viaje rápido en el que el jugador cierra el mapa y ya controla a Link en el destino. Su espera total es solo el trabajo de cargar el destino, sin fundidos ni animaciones.
 _Evita_: teletransporte instantáneo, carga instantánea
