@@ -955,6 +955,19 @@ def _snd_frame_floor(gen, a):
             f'  /* {a:#x}: fmov s1, #0.5 (sound frame: floor of the delta frame) */')
 
 
+def _travel_black(gen, a):
+    assert _word(gen, a) == 0xf8696900, hex(_word(gen, a))
+    return ('{ uint64_t black = LD64(c->x[8] + c->x[9]); c->x[0] = black; '
+            'if (black && LD8(black + 0xfe) == 1) { '
+            'uint64_t fade = LD64(LD64(black + 0x30) + 0x60); '
+            'union { float f; uint32_t u; } rate = { .f = 1e6f }; if (fade) ST32(fade + 0x50, rate.u); } }')
+
+
+def _travel_sound_wait(gen, a):
+    assert _word(gen, a) == 0x37105f28, hex(_word(gen, a))
+    return ';'
+
+
 # The menus' speed (runtime/hle/framepace.c rt_gui_speed): once a frame the game stores its integer interval x 0.5 as
 # the GUI speed (the float at +0xb20 of a UI object; 1.8.2 0x700116d0e8): 1 at 30 fps, 0.5 at 60 and never lower, so
 # the menus' cursor and animations ran faster above 60 fps. The runtime gives the frame's real length instead, as Cemu's
@@ -2306,6 +2319,8 @@ PATCHES = {
     'phys_motion_tick': _phys_motion_tick,
     'phys_motion_tick_c': _phys_motion_tick,
     'snd_frame_floor': _snd_frame_floor,
+    'travel_black': _travel_black,
+    'travel_sound_wait': _travel_sound_wait,
     'persp_matrix': _persp_matrix,
     'persp_matrix_offset': _persp_matrix_offset,
     'persp_unproject_y': _persp_unproject_y,

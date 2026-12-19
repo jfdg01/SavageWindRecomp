@@ -296,6 +296,10 @@ SITES = [
     # the sound system's frame (tools/patches.py _snd_frame_floor): the delta frame, at least 0.5, its timers' step
     Site('snd_frame_floor', 'code', '1e2c1001 1e212000 1e204c28 94000000/fc000000 b4000000/ff00001f bd415660 '
          'aa0003f4 7e21d800', 0),
+    Site('travel_black', 'code', '7101393f 52804e09 9a9f8129 f8696900 94000000/fc000000 37000000/fff8001f '
+         '94000000/fc000000 36000000/fff8001f', 3),
+    Site('travel_sound_wait', 'code', '37100008/fff8001f 90000008/9f00001f f9400108/ffc003ff f9400108 '
+         'b4000008/ff00001f 911a1108 885f7d09 12037929', 0),
     Site('gui_speed', 'code', 'bd0b2100 94000000/fc000000 f9400260 94000000/fc000000 52800020 94000000/fc000000 '
          'a9414ff4 a8c27bfd', 0),
     # MainShortCut's HoldShortCutBg: repair P_Capture_00's alpha after a fractional opening frame (#173).
@@ -1167,6 +1171,8 @@ KNOWN = {
         'phys_motion_tick': 0x700011f95c,
         'phys_motion_tick_c': 0x70001207cc,
         'snd_frame_floor': 0x7001551004,
+        'travel_black': 0x7000c3fe6c,
+        'travel_sound_wait': 0x7000c3fe90,
         'persp_matrix': 0x7000eb4a50,
         'persp_matrix_offset': 0x7000eb4a58,
         'persp_unproject_y': 0x7000eb4b28,
