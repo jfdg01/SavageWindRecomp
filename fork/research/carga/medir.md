@@ -7,7 +7,7 @@
 - **`travel` vale por un viaje desde el mapa**: con la caché igual, lee los mismos MB. `goto`, `tp` y `teleport` no pasan por la pantalla de carga.
 - **Los contadores de la carga no cuestan fps en el juego.**
 - **La medida carga siempre a las 12:00 y con cielo despejado.** Una carga de noche o con lluvia queda sin medir.
-- **La medida corre con la ventana oculta.** La diferencia con una ventana visible queda sin medir.
+- **La ventana visible y el dispositivo de audio no tienen un efecto claro en la espera total.** Un arranque por versión da menos de 100 ms de diferencia media en la segunda vuelta. La medida corre con la ventana oculta.
 
 ## Lo que engaña en una traza
 
@@ -19,13 +19,11 @@
 
 ## Variables que la medida deja libres
 
-`tools/load_measure.py` y su ini fijan el resto. Una medida que depende de una de estas lo dice en sus datos. Cuáles pasan a controladas: #27.
+`tools/load_measure.py` y su ini fijan el resto. Una medida que depende de una de estas lo dice en sus datos.
 
 - El turbo, los relojes y las temperaturas de la CPU y la GPU. `loads.csv` los anota en cada carga.
 - La RAM libre y el uso ajeno del SSD. `loads.csv` anota en cada carga los MB que salen del disco y los MB de otros procesos, y ninguno descarta el arranque.
-- El compositor, con un efecto sin medir.
-- El dispositivo de audio: el juego decodifica el audio también con el volumen a 0.
-- El coste de los contadores y del log dentro de la carga, sin medir.
+- El compositor y el dispositivo de audio: [La ventana y el dispositivo de audio](#la-ventana-y-el-dispositivo-de-audio).
 
 ## El ruido
 
@@ -59,6 +57,32 @@ De Ta'loh Naeg a Lakna Rokee, en el mismo arranque (#9):
 | Kakariko | 175.4 | 171.4 | 130.9 | 128.5 |
 | Campo | 213.6 | 207.9 | 157.5 | 151.9 |
 | Rito | 108.4 | 107.6 | 88.9 | 88.2 |
+
+**Dentro de la carga, el coste es una hipótesis sin comprobar: unos 10 ms como mucho.** Una carga cuenta entre 64.000 y 106.000 esperas de núcleo, y la estimación supone 100 ns por cada una. La medida necesita los contadores y el log para dar sus tiempos, así que no puede medir una carga sin ellos.
+
+## La ventana y el dispositivo de audio
+
+Dos medidas con `--mode warm --boots 1` (#27). A y B son el mismo `build/savagewind` del commit a6a5bad, y B pasa por un envoltorio que cambia una sola variable de entorno:
+
+- **Ventana:** B corre sin `SAVAGEWIND_HIDDEN`, en X11 con GNOME y una ventana de 1280x720. La ventana de B está en pantalla y con el foco, y la de A está oculta. Datos en `build/loads/ventana-1`.
+- **Audio:** B corre con `SDL_AUDIO_DRIVER=dummy`. A abre un flujo de audio en el sistema, y B no abre ninguno. Las dos corren ocultas. Datos en `build/loads/audio-1`.
+
+```
+python3 tools/load_measure.py build/savagewind <envoltorio de B> --mode warm --boots 1
+```
+
+| Media por carga | A (ms) | B (ms) | Diferencia |
+|---|---|---|---|
+| Ventana visible, segunda vuelta | 4563 | 4485 | -78 |
+| Ventana visible, primera vuelta | 4562 | 4566 | +4 |
+| Ventana visible, Continuar | 6480 | 6473 | -7 |
+| Audio `dummy`, segunda vuelta | 4541 | 4523 | -18 |
+| Audio `dummy`, primera vuelta | 4565 | 4577 | +12 |
+| Audio `dummy`, Continuar | 6486 | 6517 | +31 |
+
+La ventana y el flujo de audio se comprobaron en el arranque que prepara la caché de cada versión, con el mismo envoltorio que el arranque medido. Los datos están en `comprobacion.txt`, en cada carpeta.
+
+Un solo arranque no lleva intervalo, y no demuestra un efecto cero. En un viaje suelto de la segunda vuelta, la diferencia va de -170 a +111 ms. Wayland, la pantalla completa y otro dispositivo de audio quedan sin medir.
 
 ## El coste de apuntar las esperas
 
