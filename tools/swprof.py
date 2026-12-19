@@ -30,7 +30,7 @@ CHUNK = struct.Struct('<II')
 REC = struct.Struct('<QQQII')
 MODULE = struct.Struct('<QQQI196s')
 
-ZONE, COUNTER, FRAME, ACC, GPU, SAMPLE, STACK = 1, 2, 3, 4, 5, 6, 7
+ZONE, COUNTER, FRAME, ACC, GPU, SAMPLE, STACK, WAKE = 1, 2, 3, 4, 5, 6, 7, 8
 MOD_RUNTIME, MOD_GAME, MOD_OTHER = 1, 2, 3
 GPU_IDLE = '(gpu idle)'
 # zones in which a thread is waiting for something, not working: a sample inside one counts as waiting
@@ -83,6 +83,7 @@ class Capture:
         self.frame_marks = []  # (ms, frame number)
         self.gpu = []  # (start, end, site, draws)
         self.samples = []  # (ms, os thread id, kernel handle, [addresses innermost first])
+        self.wakes = []
         self.sample_depth = 0
         self.records = 0
         ms = lambda t: (t - t0) / self.ticks_per_ms
@@ -119,12 +120,15 @@ class Capture:
                     self.counters[self.sites.get(site, '?')].append((ms(a), b))  # the value is in t1
                 elif k == FRAME:
                     self.frame_marks.append((ms(a), val))
+                elif k == WAKE:
+                    self.wakes.append((ms(a), thread, val))
                 elif k == GPU:
                     self.gpu.append((ms(a), ms(b), site, val & 0xffffffff))
             pos += size
             self.records += n
         self.frame_marks.sort()
         self.gpu.sort()
+        self.wakes.sort()
         if self.gpu:  # the GPU's rows are a thread of their own: flat, one after another
             self.threads.append(('gpu', 0))
             self.zones.append([(a, b, site) for a, b, site, _ in self.gpu])

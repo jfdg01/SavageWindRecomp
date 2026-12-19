@@ -54,6 +54,32 @@ class Analysis(unittest.TestCase):
         self.assertEqual(p['gpu_busy'], 10)
         self.assertEqual(p['gpu_busy_cpu_idle'], 0)
 
+    def test_chain_follows_the_wakes_back(self):
+        sites = {**SITES, 7: 'present pace', 8: 'kernel wait (handles)'}
+        ms = lambda v: int(v * TPM)
+        zone = lambda th, a, b, site: (th, ms(a), ms(b), 0, site, swprof.ZONE)
+        wake = lambda th, t, handle: (th, ms(t), 0, handle, 0, swprof.WAKE)
+        recs = [(0, ms(t), v, 0, 1, swprof.COUNTER) for t, v in ((0, 1), (10, 2), (30, 3))]
+        recs += [zone(0, 0, 8, 7), zone(0, 12, 25, 4), wake(1, 24, 1), wake(2, 24.5, 1),
+                 zone(1, 5, 20, 8), wake(2, 20, 2), zone(1, 21, 22, 2), zone(0, 38, 39, 4)]
+        for t in range(40):
+            for th in (0, 1):
+                recs += [(th, ms(t), 100 + th, 0, 0, swprof.SAMPLE | (1 << 8)), (th, GAME, 0, 0, 0, swprof.STACK)]
+        folder = os.path.join(self.dir.name, 'c')
+        os.makedirs(folder)
+        with open(os.path.join(folder, la.CAPTURE), 'wb') as f:
+            f.write(build(sites, ['guest-1', 'guest-2', 'vsync'], recs,
+                          [(GAME, 0x1000, 0, swprof.MOD_GAME, 'game')]))
+        res = la.analyse(folder)
+        screen = self.screen(res)
+        c = next(c for c in screen['chains'] if c['from'][1] == 'guest-1')
+        self.assertEqual([(who[1], wait, round(v)) for who, wait, v in c['last']],
+                         [('guest-1', None, 5), ('guest-2', None, 4), ('guest-2', 'lo despierta vsync', 10)])
+        self.assertEqual(round(c['totals'][('lee disco', 'guest-2'), 'espera', 'disco']), 1)
+        self.assertEqual(screen['threads'][('presenta', 'guest-1')][('espera', 'lo despierta guest-2')], 13)
+        self.assertEqual(res['phases'][2]['threads'][('presenta', 'guest-1')][('espera', la.TIMEOUT)], 1)
+        self.assertIn('el final: guest-1 5.00 ← guest-2 4.00 ← guest-2 lo despierta vsync 10.00', la.report(res))
+
     def test_report_names_no_game_data(self):
         text = la.report(self.res)
         self.assertIn('descomprime Yaz0 [guest-1]', text)

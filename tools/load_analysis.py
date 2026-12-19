@@ -15,6 +15,9 @@ PHASE_COUNTER = 'load phase'
 ASK, SCREEN, CONTROL = 1, 2, 3
 UNKNOWN = 'sin causa'
 SYSTEM = 'en el sistema'
+TIMEOUT = 'su plazo'
+LATE = 'tarda en despertar'
+KERNEL_ZONES = ('kernel wait', 'kernel wait (handles)')
 UNEXPLAINED = (UNKNOWN, SYSTEM)
 NO_ZONE = 'sin zona'
 NO_ROLE = 'sin papel'
@@ -23,10 +26,13 @@ WAITS = {'file read': 'disco', 'core wait': 'ficha de núcleo', 'guest sleep': '
          'nvnSyncWait': 'GPU', 'present pace': 'ritmo de frames', 'kernel wait': UNKNOWN,
          'kernel wait (handles)': UNKNOWN, 'wait for recorder submit': 'grabador', 'recorder drain': 'grabador',
          'recorder ring full': 'grabador'}
+KNOWN_WAITS = set(WAITS.values()) - {UNKNOWN}
 STACK_WAITS = {'core_acquire': 'ficha de núcleo', 'vk_wait_seq': 'GPU', 'guest_sleep': 'duerme'}
 ROLES = {'file read': 'lee disco', 'yaz0': 'descomprime Yaz0', 'astc decode': 'descodifica ASTC',
          'nvnQueuePresentTexture': 'presenta', 'present pace': 'presenta', 'backend_execute': 'ejecuta comandos',
          'record packets': 'graba comandos'}
+CHAIN_ROLES = ('presenta', 'lee disco')
+LAST_LINKS = 8
 SHOWN_SHARE = 0.02
 CHANGES = 15
 
@@ -52,9 +58,97 @@ class Zones:
         i = bisect.bisect_right(self.starts, t) - 1
         return self.events[i][2] if i >= 0 and t < self.events[i][1] else ()
 
+    def between(self, start, end):
+        i = max(bisect.bisect_right(self.starts, start) - 1, 0)
+        while i < len(self.events) and self.events[i][0] < end:
+            a, b, path = self.events[i]
+            if b > start:
+                yield max(a, start), min(b, end), path
+            i += 1
 
-def kind(path, pcs, module_of, symbols):
+
+class Wakes:
+    def __init__(self, cap):
+        self.names = [name for name, _ in cap.threads]
+        by_handle = {name: ti for ti, name in enumerate(self.names)}
+        self.known = bool(cap.wakes)
+        self.to = collections.defaultdict(list)
+        for t, waker, handle in cap.wakes:
+            self.to['guest-{:x}'.format(handle)].append((t, waker))
+        self.to = {by_handle[name]: w for name, w in self.to.items() if name in by_handle}
+        self.waits = {ti: sorted((a, b) for a, b, site in zones if cap.sites.get(site) in KERNEL_ZONES)
+                      for ti, zones in enumerate(cap.zones)}
+        self.to = {ti: [w for i, w in enumerate(to) if not i or self.wait_start(ti, w[0], w[0]) > to[i - 1][0]]
+                   for ti, to in self.to.items()}
+        self.timeouts = {ti: [(b, a) for a, b in waits if self.first(ti, a, b) is None]
+                         for ti, waits in self.waits.items()}
+
+    def first(self, ti, start, end):
+        to = self.to.get(ti, [])
+        i = bisect.bisect_left(to, (start, -1))
+        return to[i] if i < len(to) and to[i][0] <= end else None
+
+    def cause(self, ti, t):
+        waits = self.waits[ti]
+        i = bisect.bisect_right(waits, (t, float('inf'))) - 1
+        if not self.known or i < 0 or t >= waits[i][1]:
+            return UNKNOWN
+        if self.first(ti, *waits[i]) is None:
+            return TIMEOUT
+        wake = self.first(ti, t, waits[i][1])
+        return self.woken_by(wake[1]) if wake else LATE
+
+    def woken_by(self, waker):
+        return 'lo despierta {}'.format(self.names[waker])
+
+    def wait_start(self, ti, t, default):
+        waits = self.waits[ti]
+        i = bisect.bisect_right(waits, (t, float('inf'))) - 1
+        return waits[i][0] if i >= 0 and t <= waits[i][1] else default
+
+
+def chain(wakes, ti, start, end):
+    links, t = [], end
+    while t > start:
+        to, timeouts = wakes.to.get(ti, []), wakes.timeouts[ti]
+        i = bisect.bisect_left(to, (t, -1)) - 1
+        j = bisect.bisect_left(timeouts, (t, -1)) - 1
+        woken, waker = to[i] if i >= 0 else (start, None)
+        expired, asleep = timeouts[j] if j >= 0 else (start, None)
+        ran = max(woken, expired, start)
+        links.append((ti, None, ran, t))
+        if ran == start:
+            break
+        if expired > woken:
+            links.append((ti, TIMEOUT, max(asleep, start), ran))
+            t = asleep
+        elif wakes.names[waker].startswith('guest-'):
+            ti, t = waker, ran
+        else:
+            t = wakes.wait_start(ti, ran, start)
+            links.append((ti, wakes.woken_by(waker), max(t, start), ran))
+    return links
+
+
+def chain_totals(links, zones):
+    out = collections.Counter()
+    for ti, wait, start, end in links:
+        left = end - start
+        if not wait:
+            for a, b, path in zones(ti).between(start, end):
+                cause = next((WAITS[n] for n in reversed(path) if n in WAITS), None)
+                cause = LATE if cause == UNKNOWN else cause
+                out[(ti, WAIT if cause else WORK, cause or path[-1])] += b - a
+                left -= b - a
+        if left > 0:
+            out[(ti, WAIT if wait else WORK, wait or NO_ZONE)] += left
+    return out
+
+
+def kind(path, pcs, module_of, symbols, kernel_cause):
     for name in reversed(path):
+        if name in KERNEL_ZONES:
+            return WAIT, kernel_cause()
         if name in WAITS:
             return WAIT, WAITS[name]
     if path:
@@ -95,15 +189,24 @@ def analyse(folder):
         return mods[i] if i >= 0 and addr < mods[i][0] + mods[i][1] else None
 
     by_tid = {tid: ti for ti, (name, tid) in enumerate(cap.threads) if name != 'gpu'}
+    wakes = Wakes(cap)
     zones, times, samples = {}, collections.defaultdict(list), []
+    running = collections.defaultdict(list)
+
+    def zones_of(ti):
+        if ti not in zones:
+            zones[ti] = Zones(cap, ti)
+        return zones[ti]
+
     for t, tid, _, pcs in cap.samples:
         ti = by_tid.get(tid)
         if ti is None or not pcs:
             continue
-        if ti not in zones:
-            zones[ti] = Zones(cap, ti)
         times[ti].append(t)
-        samples.append((t, ti, kind(zones[ti].path(t), pcs, module_of, symbols)))
+        k = kind(zones_of(ti).path(t), pcs, module_of, symbols, lambda: wakes.cause(ti, t))
+        samples.append((t, ti, k))
+        if k[0] == WORK or k[1] in KNOWN_WAITS:
+            running[ti].append(t)
     gaps = sorted(b - a for ts in times.values() for a, b in zip(ts, ts[1:]) if b - a < 50)
     step = swprof.percentile(gaps, 50) if gaps else 1.0
 
@@ -127,11 +230,26 @@ def analyse(folder):
             parallel[min(n, 4)] += step
         parallel[0] = max(buckets * step - sum(parallel[1:]), 0.0)
         idle = [start + (i + 0.5) * step for i in range(buckets) if i not in working]
+        chains = []
+        for ti in sorted(names):
+            i = bisect.bisect_left(running[ti], end) - 1
+            if wakes.known and names[ti][0] in CHAIN_ROLES and i >= 0 and running[ti][i] >= start:
+                links = chain(wakes, ti, start, running[ti][i])
+                chains.append({
+                    'from': names[ti], 'idle_ms': end - running[ti][i], 'links': len(links),
+                    'totals': {(thread_name(wakes, names, i), k, c): v
+                               for (i, k, c), v in chain_totals(links, zones_of).items()},
+                    'last': [(thread_name(wakes, names, i), wait, b - a) for i, wait, a, b in links[:LAST_LINKS]]})
         result['phases'].append({
+            'chains': chains,
             'name': name, 'ms': end - start, 'threads': {k: dict(v) for k, v in threads.items()},
             'parallel': parallel, 'gpu_busy': sum(max(0.0, min(b, end) - max(a, start)) for a, b in busy),
             'cpu_idle': len(idle) * step, 'gpu_busy_cpu_idle': sum(step for t in idle if inside(busy, t))})
     return result
+
+
+def thread_name(wakes, names, ti):
+    return names.get(ti, (NO_ROLE, wakes.names[ti]))
 
 
 def inside(intervals, t):
@@ -146,6 +264,17 @@ def share(part, whole):
 def listing(counts, what):
     items = sorted(((v, c) for (k, c), v in counts.items() if k == what), reverse=True)
     return ', '.join('{} {:.0f}'.format(c, v) for v, c in items)
+
+
+def chain_report(c, ms):
+    label = '{0[0]} [{0[1]}]'.format
+    out = ['Cadena de despertares de {}, hacia atrás desde su último trabajo, {:.1f} ms antes del final ({} eslabones):'.format(
+        label(c['from']), c['idle_ms'], c['links'])]
+    shown = sorted(((v, key) for key, v in c['totals'].items() if v >= SHOWN_SHARE * ms), reverse=True)
+    out += ['    {} · {} {}: {:.0f}'.format(label(who), k, cause, v) for v, (who, k, cause) in shown]
+    out.append('    el final: ' + ' ← '.join('{} {}{:.2f}'.format(who[1], wait + ' ' if wait else '', v)
+                                             for who, wait, v in c['last']))
+    return out
 
 
 def report(res):
@@ -181,6 +310,8 @@ def report(res):
                     out.append('    {}: {}'.format(what, listing(counts, what)))
         out.append('Sin explicar en estos hilos: trabajo sin zona {:.0f}, espera sin causa o en el sistema {:.0f}. {} hilos más, '
                    'casi parados, fuera de la tabla.'.format(unexplained[WORK], unexplained[WAIT], rest))
+        for c in p['chains']:
+            out += chain_report(c, p['ms'])
     return '\n'.join(out) + '\n'
 
 

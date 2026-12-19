@@ -83,12 +83,36 @@ static KThread *handle_close(uint32_t h) {
 // Threads blocked in WaitSynchronization; object signals wake only these (caller holds g_klock).
 static KThread *g_syncwaiters;
 
-static void wake(KThread *t) { kcond_signal(&t->cond); }
+static void prof_wake(const KThread *t) {
+    if (prof_enabled()) prof_put(PROF_WAKE, 0, prof_ticks(), 0, t->handle);
+}
+
+static void wake(KThread *t) {
+    prof_wake(t);
+    kcond_signal(&t->cond);
+}
+
+static bool sync_waits_for(const KThread *t, const KObject *o) {
+    for (int i = 0; i < t->sync_count; i++)
+        if (handle_get(t->sync_handles[i]) == o) return true;
+    return false;
+}
+
+static bool sync_ready(const KThread *t) {
+    for (int i = 0; i < t->sync_count; i++) {
+        KObject *o = handle_get(t->sync_handles[i]);
+        if (!o || o->signaled) return true;
+    }
+    return t->cancel || g_rt_unwind;
+}
 
 void kernel_signal(KObject *o) {
     // caller holds g_klock
     o->signaled = true;
-    for (KThread *t = g_syncwaiters; t; t = t->snext) wake(t);
+    for (KThread *t = g_syncwaiters; t; t = t->snext) {
+        if (prof_enabled() && sync_waits_for(t, o)) prof_wake(t);
+        kcond_signal(&t->cond);
+    }
 }
 
 // ------------------------------------------------------------------ time
@@ -1050,6 +1074,8 @@ static uint32_t svc_wait_synchronization(uint64_t handles_ptr, int32_t count, in
         if (g_rt_unwind) { r = R_CANCELLED; goto out; }
         if (timeout == 0) { r = R_TIMEOUT; goto out; }
         t->in_sync_wait = true;
+        t->sync_handles = hs;
+        t->sync_count = count;
         t->snext = g_syncwaiters;
         g_syncwaiters = t;
         extern bool nvn_timeline(void);
@@ -1057,7 +1083,8 @@ static uint32_t svc_wait_synchronization(uint64_t handles_ptr, int32_t count, in
         bool ok;
         {
             SW_ZONE("kernel wait (handles)");
-            ok = kwait(timeout < 0 ? -1 : timeout, &ts);
+            do ok = kwait(timeout < 0 ? -1 : timeout, &ts);
+            while (ok && !sync_ready(t));
         }
         if (tl_t0 && plat_now_ns() - tl_t0 > 200000)
             LOG("[tl] %.3f %x waitsync %.3f ms (handle %x lr %llx)\n", plat_now_ns() / 1e6, t->handle,
