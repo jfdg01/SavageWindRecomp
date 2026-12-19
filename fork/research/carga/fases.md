@@ -101,7 +101,7 @@ Viaje a Rito, una traza por caso, con `tools/load_analysis.py`. Las filas sin ma
 | Disco y Yaz0, todos los hilos | 71 | 110 |
 | `nvn-queue` trabaja * | 2394 | 9712 |
 | `nvn-queue` sin trabajo * | 6178 | 3991 |
-| El hilo principal (`guest-101`) espera a la cola de comandos * | 0 | 4178 |
+| El hilo principal (`hilo-80`) espera a la cola de comandos * | 0 | 4178 |
 | El hilo principal espera a la GPU * | 65 | 1423 |
 
 La GPU trabaja el 12 % del tiempo en que ningún hilo trabaja, a 60 fps.
