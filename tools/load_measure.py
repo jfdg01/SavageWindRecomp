@@ -3,6 +3,7 @@ import argparse
 import csv
 import ctypes
 import datetime
+import glob
 import hashlib
 import math
 import mmap
@@ -13,6 +14,7 @@ import shutil
 import statistics
 import subprocess
 import sys
+import threading
 import time
 import urllib.request
 import zipfile
@@ -45,8 +47,11 @@ DISK_CHANGE_SHARE = 0.03
 BOOT_SECONDS = 180
 LOAD_SECONDS = 120
 RESAMPLES = 10000
+HOUR = '12'
+GOVERNORS = '/sys/devices/system/cpu/cpufreq/policy*/scaling_governor'
+TURBO = '/sys/devices/system/cpu/cpufreq/boost'
 
-LOAD_LINE = re.compile(r'\[load\] (cost|after) (.*)')
+LOAD_LINE = re.compile(r'(?:([\d.]+) t\d+ )?\[load\] (cost|after) (.*)')
 VERSION_LINE = re.compile(r'\[savagewind\] (.*)$', re.M)
 GPU_LINE = re.compile(r'\[vk\] (?:GPU|device|Vulkan device)[^\n]*')
 
@@ -57,10 +62,10 @@ class Discard(Exception):
 
 def parse_loads(text):
     loads = []
-    for kind, pairs in LOAD_LINE.findall(text):
+    for stamp, kind, pairs in LOAD_LINE.findall(text):
         values = {k: float(v) for k, v in (p.split('=', 1) for p in pairs.split())}
         if kind == 'cost':
-            loads.append(values)
+            loads.append(dict(values, end_s=float(stamp or 0)))
         elif loads:
             loads[-1].update(('post_' + k, v) for k, v in values.items())
     return loads
@@ -75,6 +80,23 @@ def boot_rows(text):
             raise Discard('una carga falla: falta la línea de los 5 s después de {}'.format(place))
         load.update(place=place, lap=lap)
     return loads
+
+
+def check_governor():
+    found = {read_text(p) for p in glob.glob(GOVERNORS)}
+    if found != {'performance'}:
+        raise SystemExit('El governor de la CPU es {}, y la medida pide performance. Cámbialo con: '
+                         'echo performance | sudo tee {}'.format(', '.join(sorted(found)) or 'desconocido', GOVERNORS))
+
+
+def conditions(load, marks, samples):
+    start = max(m for m in marks if m[0] <= load['end_s'] - load['total_ms'] / 1000)
+    end = min(m for m in marks if m[0] >= load['end_s'])
+    window = samples[start[3]:end[3]]
+    out = {'game_disk_mb': end[1] - start[1], 'other_disk_mb': max(0.0, end[2] - start[2])}
+    for key, i in (('gpu_mhz', 0), ('gpu_temp_c', 3), ('cpu_mhz', 4), ('cpu_temp_c', 5)):
+        out[key] = statistics.fmean(s[i] for s in window) if window else -1
+    return out
 
 
 def check_machine(games, other_cpu):
@@ -239,6 +261,35 @@ def cpu_seconds(pid=None):
     return (sum(v) - v[3] - v[4]) / tick
 
 
+def read_text(path):
+    with open(path) as f:
+        return f.read().strip()
+
+
+def process_io(pid):
+    io = dict(line.split(': ') for line in read_text('/proc/{}/io'.format(pid)).splitlines())
+    return int(io['read_bytes']), int(io['write_bytes'])
+
+
+def game_files_disk():
+    dev = os.stat(GAME_FILES).st_dev
+    path = os.path.realpath('/sys/dev/block/{}:{}'.format(os.major(dev), os.minor(dev)))
+    return os.path.basename(os.path.dirname(path) if os.path.exists(os.path.join(path, 'partition')) else path)
+
+
+def disk_bytes(disk):
+    for line in read_text('/proc/diskstats').splitlines():
+        v = line.split()
+        if v[2] == disk:
+            return (int(v[5]) + int(v[9])) * 512
+    raise ValueError('{} no está en /proc/diskstats'.format(disk))
+
+
+def disk_mb(pid, disk):
+    game = process_io(pid)
+    return game[0] / 1048576, (disk_bytes(disk) - sum(game) - sum(process_io(os.getpid()))) / 1048576
+
+
 def other_cpu_share(busy, own, seconds):
     return max(0.0, busy - own) / (seconds * os.cpu_count())
 
@@ -266,13 +317,14 @@ def read_log(run_dir):
         return f.read()
 
 
-def wait_load(proc, run_dir, count, seconds, what):
+def wait_load(proc, run_dir, count, seconds, what, mark=lambda: None):
     end = time.monotonic() + seconds
     while time.monotonic() < end:
         if sum('post_seconds' in load for load in parse_loads(read_log(run_dir))) >= count:
             return
         if proc.poll() is not None:
             raise Discard('una carga falla: el juego se cierra en {} (código {})'.format(what, proc.returncode))
+        mark()
         time.sleep(0.5)
     raise Discard('una carga falla: {} no acaba en {} s'.format(what, seconds))
 
@@ -281,7 +333,8 @@ def game_env(run_dir, changes, port):
     env = {k: v for k, v in os.environ.items() if not k.startswith('SAVAGEWIND_')}
     env.update(SAVAGEWIND_NO_LAUNCHER='1', SAVAGEWIND_SAVE_DIR=copy_save(run_dir), SAVAGEWIND_LOG_TIME='1',
                SAVAGEWIND_SETTINGS=write_ini(run_dir, changes), SAVAGEWIND_CONTROL=str(port), SAVAGEWIND_CACHE_DIR=CACHE,
-               SAVAGEWIND_MEASURE=run_dir, SAVAGEWIND_SCRIPT_CLOCK='1', SAVAGEWIND_INPUT=perf_routes.CONTINUE)
+               SAVAGEWIND_MEASURE=run_dir, SAVAGEWIND_SCRIPT_CLOCK='1', SAVAGEWIND_INPUT=perf_routes.CONTINUE,
+               SAVAGEWIND_TEST_TIME=HOUR)
     return env
 
 
@@ -294,32 +347,45 @@ def start(exe, run_dir, env):
 
 
 def boot(args, exe, mode, run_dir):
+    check_governor()
     shutil.rmtree(run_dir, ignore_errors=True)
     os.makedirs(run_dir)
     check_machine(perf_routes.others(ROOT), 0)
+    disk = game_files_disk()
     env = game_env(run_dir, args.set, args.port)
     if mode == 'cold':
         drop_game_files()
     t0, busy0, own0 = time.monotonic(), cpu_seconds(), cpu_seconds(os.getpid())
     proc, log = start(exe, run_dir, env)
     game = None
+    marks, samples, stop = [], [], threading.Event()
+    sampler = threading.Thread(target=perf_routes.gpu_sampler, args=(stop, samples), daemon=True)
+    sampler.start()
+
+    def mark():
+        marks.append((time.monotonic() - t0, *disk_mb(proc.pid, disk), len(samples)))
+
     try:
+        mark()
         game = perf_routes.Game(args.port)
-        wait_load(proc, run_dir, 1, BOOT_SECONDS, 'Continuar')
+        wait_load(proc, run_dir, 1, BOOT_SECONDS, 'Continuar', mark)
         for i, (place, _) in enumerate(LOADS[1:], 2):
             if mode == 'cold':
                 drop_game_files()
+            mark()
             game.cmd('travel', SHRINES[place])
-            wait_load(proc, run_dir, i, LOAD_SECONDS, place)
+            wait_load(proc, run_dir, i, LOAD_SECONDS, place, mark)
         own = cpu_seconds(proc.pid) + cpu_seconds(os.getpid()) - own0
         share = other_cpu_share(cpu_seconds() - busy0, own, time.monotonic() - t0)
         check_machine(perf_routes.others(ROOT), share)
     except (OSError, ValueError, RuntimeError) as e:
         raise Discard('una carga falla: {}'.format(e))
     finally:
+        stop.set()
         perf_routes.stop_game(game, proc, log)
         shutil.rmtree(os.path.join(run_dir, 'save'), ignore_errors=True)
-    return boot_rows(read_log(run_dir))
+    turbo = read_text(TURBO) if os.path.exists(TURBO) else ''
+    return [dict(load, turbo=turbo, **conditions(load, marks, samples)) for load in boot_rows(read_log(run_dir))]
 
 
 def boot_twice(args, exe, mode, run_dir, discards):

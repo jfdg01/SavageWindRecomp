@@ -95,6 +95,40 @@ class Discards(unittest.TestCase):
         self.assertEqual(len(notes), 2)
 
 
+class Machine(unittest.TestCase):
+    def governor(self, *values):
+        with tempfile.TemporaryDirectory() as d:
+            for i, value in enumerate(values):
+                with open(os.path.join(d, 'policy{}'.format(i)), 'w') as f:
+                    f.write(value + '\n')
+            with mock.patch.object(lm, 'GOVERNORS', os.path.join(d, 'policy*')):
+                lm.check_governor()
+
+    def test_governor(self):
+        self.governor('performance', 'performance')
+        with self.assertRaisesRegex(SystemExit, 'powersave'):
+            self.governor('performance', 'powersave')
+        with self.assertRaisesRegex(SystemExit, 'desconocido'):
+            self.governor()
+
+    def test_governor_stops_the_measure(self):
+        with mock.patch.object(lm, 'GOVERNORS', '/no/existe'), self.assertRaises(SystemExit):
+            lm.boot_twice(None, None, 'warm', 'd', [])
+
+    def test_conditions_cover_only_the_load(self):
+        load = lm.parse_loads('20.0 t1 ' + COST.format(5000, 50.0))[0]
+        marks = [(10.0, 100.0, 7.0, 0), (14.8, 110.0, 8.0, 1), (15.3, 120.0, 8.0, 1), (19.9, 150.0, 9.0, 3),
+                 (20.4, 160.0, 10.5, 3), (25.0, 900.0, 99.0, 4)]
+        samples = [[1, 0, 0, 1, 1, 1], [1000, 0, 0, 50, 4000, 60], [2000, 0, 0, 60, 5000, 70], [9, 0, 0, 9, 9, 9]]
+        self.assertEqual(lm.conditions(load, marks, samples), {
+            'game_disk_mb': 50.0, 'other_disk_mb': 2.5, 'gpu_mhz': 1500, 'gpu_temp_c': 55, 'cpu_mhz': 4500, 'cpu_temp_c': 65})
+
+    def test_conditions_without_samples_or_with_late_writes(self):
+        load = {'end_s': 2.0, 'total_ms': 1000}
+        out = lm.conditions(load, [(1.0, 0.0, 5.0, 0), (2.0, 0.0, 3.0, 0)], [])
+        self.assertEqual((out['other_disk_mb'], out['gpu_mhz']), (0.0, -1))
+
+
 class Facts(unittest.TestCase):
     def test_run_facts(self):
         with tempfile.TemporaryDirectory() as d:

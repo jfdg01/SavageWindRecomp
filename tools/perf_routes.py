@@ -96,7 +96,7 @@ def amdgpu_dir():
 
 def amdgpu_read(d):
     """GPU clock (MHz: hwmon freq1_input, else the starred line of pp_dpm_sclk), load (%), power (W: the APU's, hwmon
-    power1_average: on the Steam Deck CPU and GPU share it, capped at 15 W), mean CPU clock (MHz)."""
+    power1_average: on the Steam Deck CPU and GPU share it, capped at 15 W), temperature (C)."""
     import glob
     sclk = glob.glob(os.path.join(d, 'hwmon', 'hwmon*', 'freq1_input'))
     if sclk:
@@ -113,26 +113,42 @@ def amdgpu_read(d):
             with open(p) as f:
                 power = float(f.read()) / 1e6
             break
-    cpu = []
+    temp = -1.0
+    for p in glob.glob(os.path.join(d, 'hwmon', 'hwmon*', 'temp1_input')):
+        with open(p) as f:
+            temp = float(f.read()) / 1e3
+    return [clock, load, power, temp]
+
+
+def cpu_read():
+    """Mean CPU clock (MHz), CPU temperature (C); -1 without the sysfs files."""
+    import glob
+    clocks, temp = [], -1.0
     for p in glob.glob('/sys/devices/system/cpu/cpu[0-9]*/cpufreq/scaling_cur_freq'):
         with open(p) as f:
-            cpu.append(float(f.read()) / 1e3)
-    return [clock, load, power, statistics.mean(cpu) if cpu else -1.0]
+            clocks.append(float(f.read()) / 1e3)
+    for p in glob.glob('/sys/class/hwmon/hwmon*/name'):
+        with open(p) as f:
+            if f.read().strip() not in ('k10temp', 'coretemp'):
+                continue
+        with open(os.path.join(os.path.dirname(p), 'temp1_input')) as f:
+            temp = float(f.read()) / 1e3
+    return [statistics.mean(clocks) if clocks else -1.0, temp]
 
 
 def gpu_sampler(stop, out):
-    """GPU clock, load and power once a second (nvidia-smi, or amdgpu's sysfs files): a hidden run with background
-    clocks shows here."""
+    """GPU clock, load, power and temperature, CPU clock and temperature, once a second (nvidia-smi, or amdgpu's sysfs
+    files): a hidden run with background clocks shows here."""
     exe = shutil.which('nvidia-smi')
     amd = None if exe else amdgpu_dir()
     while (exe or amd) and not stop.wait(1.0):
         try:
             if amd:
-                out.append(amdgpu_read(amd))
+                out.append(amdgpu_read(amd) + cpu_read())
                 continue
-            line = subprocess.run([exe, '--query-gpu=clocks.gr,utilization.gpu,power.draw', '--format=csv,noheader,nounits'],
-                                  capture_output=True, text=True, timeout=5).stdout.strip().splitlines()[0]
-            out.append([float(v) for v in line.split(',')])
+            line = subprocess.run([exe, '--query-gpu=clocks.gr,utilization.gpu,power.draw,temperature.gpu',
+                                   '--format=csv,noheader,nounits'], capture_output=True, text=True, timeout=5).stdout.strip().splitlines()[0]
+            out.append([float(v) for v in line.split(',')] + cpu_read())
         except (OSError, ValueError, IndexError, AttributeError, subprocess.SubprocessError):
             pass
 
@@ -636,7 +652,7 @@ def measure(game, args, log_path, route, run_dir, tag):
         'compiles': int(sum(r['compile'] for r in rows)),
         'compile_ms': sum(r['tr_ms'] + r['pipe_ms'] for r in rows), 'hitches': hitches,
         'gpu_clock_mhz': statistics.mean(g[0] for g in gpu) if gpu else -1,
-        'cpu_clock_mhz': statistics.mean(g[3] for g in gpu) if gpu and len(gpu[0]) > 3 else -1,
+        'cpu_clock_mhz': statistics.mean(g[4] for g in gpu) if gpu else -1,
         'gpu_util_pct': statistics.mean(g[1] for g in gpu) if gpu else -1,
         'gpu_power_w': statistics.mean(g[2] for g in gpu) if gpu else -1,
         'gpuprof_ms': gp_total if gp_total is not None else -1, 'top_passes': gp_top,
