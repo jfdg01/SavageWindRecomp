@@ -1,7 +1,8 @@
-# En qué se va el tiempo de un viaje
+# En qué se va el tiempo de un viaje y de Continuar
 
 - **Un viaje rápido a 60 fps tarda unos 5 s.** Son datos de una pasada, en [El viaje sin la espera](#el-viaje-sin-la-espera).
 - **La espera al sonido del mundo viejo está quitada**, y la pantalla negra sube de golpe. Con la espera, un viaje tarda unos 8.9 s.
+- **Continuar a 60 fps tarda unos 5.5 s, y volver de la muerte unos 3.1 s.** Las dos cargas saltan el fundido a la partida, que dura 1 s o más: [El fundido de Continuar y de la muerte](#el-fundido-de-continuar-y-de-la-muerte).
 - **La espera a la pantalla negra se queda.** Sin ella se ve cómo el juego desmonta el mundo viejo.
 - Las conclusiones de abajo, la línea de tiempo y la tabla de los hilos son de un ejecutable con la espera al sonido.
 - **El fundido de la música se alarga con los fps**: 2.2 s a 30 fps, 4.4 s a 60 y 8.8 s a 120. Por eso la fase dura más sin tope.
@@ -73,6 +74,28 @@ A es el commit `7089742`. B es el mismo con los parches `travel_sound_wait` y `t
 - **La muerte no gana nada**, y el santuario gana ~1.3 s de pantalla de carga. El resto del santuario son sus animaciones: ~14 s fuera de la pantalla de carga.
 - **La prueba de viaje pasa con B.** Datos en `build/loads/sin-espera-prueba`.
 - **La música del origen no se queda.** En la grabación de B el sonido cae a silencio en cada carga, y vuelve en el destino.
+
+## El fundido de Continuar y de la muerte
+
+El segundo entre la pantalla de carga y el control es el fundido de la pantalla negra (`0x4e`). `Demo025_0` lo espera antes de dar el control. El juego lanza ese evento en Continuar y al volver de la muerte.
+
+A es el commit `56fbd20`. B es el mismo con `respawn_fade_skip` de `runtime/hle/framepace.c`. Una pasada por versión a 60 fps, sin intervalo, con un script de una sola vez: un arranque con Continuar y dos viajes, y otro con una muerte por caída. Datos en `build/loads/continuar-fundido` (#32).
+
+| A 60 fps | A (ms) | B (ms) |
+|---|---|---|
+| Continuar, del fin de la pantalla de carga al control (`after_ms`) | 1000 | 33 |
+| Continuar, espera total | 6489 | 5516 |
+| Muerte, del fin de la pantalla de carga al control (`after_ms`) | 1292 | 33 |
+| Muerte, espera total | 4376 | 3068 |
+| Primer viaje, espera total | 4632 | 4602 |
+| Segundo viaje, espera total | 4281 | 4225 |
+
+- **El animador de la bajada es otro que el de la subida.** Cuelga de `+0x68` del layout, y el de la subida de `+0x60`.
+- **La velocidad se escribe solo mientras no vale 0.** El juego la pone a 0 al llegar al final. Una escritura en cada frame quita el negro, pero la pantalla sigue ~1 s en "bajando" y `after_ms` no cambia.
+- **El juego repone la velocidad en cada fundido.** El fundido del viaje siguiente dura lo mismo, ~1 s.
+- **El mundo está completo en el primer frame sin negro**, en Continuar y tras la muerte. La luz de la hierba cambia entre arranques, con A y con B: son sombras de nubes.
+
+Sin medir: otros fps, y cargar una partida desde el menú de pausa.
 
 ## La línea de tiempo
 
