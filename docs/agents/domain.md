@@ -6,6 +6,7 @@ Cómo leen las skills de ingeniería los docs de dominio de este repo al explora
 
 - **`GLOSSARY.md`**, en la raíz del repo.
 - **`docs/adr/`**: los ADR que tocan la zona donde vas a trabajar.
+- **`docs/research/`**: lo que ya está medido, descartado o sin responder sobre tu tema. Léelo antes de plantear una hipótesis o una medida.
 
 Si alguno no existe, **sigue sin decir nada**. No avises de que falta, ni propongas crearlo antes de tiempo. La skill `/domain-modeling` (a través de `/grill-with-docs` y `/improve-codebase-architecture`) los crea cuando un término o una decisión se resuelve de verdad.
 

@@ -172,6 +172,10 @@ Las cinco etiquetas por defecto, con el mismo nombre que su rol. Ver `docs/agent
 
 Un solo contexto: `GLOSSARY.md` y `docs/adr/` en la raíz. Ver `docs/agents/domain.md`.
 
+### Hallazgos
+
+Antes de investigar un tema, lee su doc en `docs/research/`. La carga está en `docs/research/carga.md`.
+
 ### Experimentos
 
 Una medida que compara dos versiones sigue `docs/agents/experimentos.md`.
