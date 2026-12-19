@@ -38,6 +38,10 @@ _Evita_: teletransporte instantáneo, carga instantánea
 Un grupo de cargas repetidas en condiciones fijas, para comparar dos versiones del runtime.
 _Evita_: benchmark, prueba de carga
 
+**Recorrido**:
+La serie de cargas de un arranque: Continuar y los viajes a cada destino, en dos vueltas. Un recorrido de prueba hace la prueba de viaje y llena la caché de shaders. Un recorrido medido da los tiempos de la medida de carga.
+_Evita_: run, pasada
+
 **Prueba de viaje**:
 Las comprobaciones que confirman que un viaje deja el juego sano: Link vivo y bajo control en el destino, sin eventos colgados, con la partida intacta y la imagen del mundo.
 _Evita_: test de integridad, test de consistencia
