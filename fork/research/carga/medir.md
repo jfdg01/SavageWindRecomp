@@ -6,6 +6,7 @@
 - **`travel` vale por un viaje desde el mapa**: con la caché igual, lee los mismos MB. `goto`, `tp` y `teleport` no pasan por la pantalla de carga.
 - **Los contadores de la carga no cuestan fps en el juego.**
 - **La medida carga siempre a las 12:00 y con cielo despejado.** Una carga de noche o con lluvia queda sin medir.
+- **La medida corre con la ventana oculta.** La diferencia con una ventana visible queda sin medir.
 
 ## Lo que engaña en una traza
 
@@ -20,7 +21,7 @@
 
 - El turbo, los relojes y las temperaturas de la CPU y la GPU. `loads.csv` los anota en cada carga.
 - La RAM libre y el uso ajeno del SSD. `loads.csv` anota en cada carga los MB que salen del disco y los MB de otros procesos, y ninguno descarta el arranque.
-- El compositor, el foco y la visibilidad de la ventana, con un efecto sin medir.
+- El compositor, con un efecto sin medir.
 - El dispositivo de audio: el juego decodifica el audio también con el volumen a 0.
 - El coste de los contadores y del log dentro de la carga, sin medir.
 
