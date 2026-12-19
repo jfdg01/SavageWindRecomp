@@ -5,6 +5,7 @@
 - **Una diferencia de hasta el 3 % en los MB leídos es ruido.** Un salto mayor en Zora está explicado en [`lecturas.md`](lecturas.md).
 - **`travel` vale por un viaje desde el mapa**: con la caché igual, lee los mismos MB. `goto`, `tp` y `teleport` no pasan por la pantalla de carga.
 - **Los contadores de la carga no cuestan fps en el juego.**
+- **La medida carga siempre a las 12:00 y con cielo despejado.** Una carga de noche o con lluvia queda sin medir.
 
 ## Lo que engaña en una traza
 
@@ -15,14 +16,11 @@
 
 ## Variables que la medida deja libres
 
-`tools/load_measure.py` y su ini fijan el resto. Una medida que depende de una de estas lo dice en sus datos. Cuáles pasan a controladas: #14.
+`tools/load_measure.py` y su ini fijan el resto. Una medida que depende de una de estas lo dice en sus datos. Cuáles pasan a controladas: #27.
 
-- La hora del día y el tiempo del mundo, que cambian lo que se carga en el destino.
-- El governor, el turbo y la temperatura de la CPU.
-- El reloj y la temperatura de la GPU, y el compositor.
-- La RAM libre: con poca, una carga caliente se vuelve medio fría.
-- Otra lectura o escritura en el SSD, que cuenta sobre todo en frío.
-- El foco y la visibilidad de la ventana, con un efecto sin medir.
+- El turbo, los relojes y las temperaturas de la CPU y la GPU. `loads.csv` los anota en cada carga.
+- La RAM libre y el uso ajeno del SSD. `loads.csv` anota en cada carga los MB que salen del disco y los MB de otros procesos, y ninguno descarta el arranque.
+- El compositor, el foco y la visibilidad de la ventana, con un efecto sin medir.
 - El dispositivo de audio: el juego decodifica el audio también con el volumen a 0.
 - El coste de los contadores y del log dentro de la carga, sin medir.
 
