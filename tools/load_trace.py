@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import argparse
 import datetime
+import functools
 import os
 import re
 import shutil
@@ -18,6 +19,7 @@ except ImportError:
 
 WROTE_LINE = re.compile(r'\[prof\] wrote (\S+):')
 WRITE_SECONDS = 120
+CONTINUE = lm.LOADS[0][0]
 
 
 def warmup_place(place):
@@ -29,6 +31,23 @@ def written_capture(log_text):
     return m and os.path.join(lm.ROOT, m.group(1))
 
 
+def record(game, place, mode, wait, drop):
+    last, seconds, travel = 1, lm.BOOT_SECONDS, None
+    if place != CONTINUE:
+        wait(1, lm.BOOT_SECONDS, CONTINUE)
+        warmup = warmup_place(place)
+        game.cmd('travel', lm.SHRINES[warmup])
+        wait(2, lm.LOAD_SECONDS, warmup)
+        last, seconds, travel = 3, lm.LOAD_SECONDS, lm.SHRINES[place]
+        if mode == 'cold':
+            drop()
+    game.cmd('prof', 'start')
+    if travel:
+        game.cmd('travel', travel)
+    wait(last, seconds, place)
+    game.cmd('prof', 'stop')
+
+
 def capture(args, exe, out):
     lm.check_machine(perf_routes.others(lm.ROOT), 0)
     env = lm.game_env(out, args.set, args.port)
@@ -37,16 +56,7 @@ def capture(args, exe, out):
     game = None
     try:
         game = perf_routes.Game(args.port)
-        lm.wait_load(proc, out, 1, lm.BOOT_SECONDS, 'Continuar')
-        warmup = warmup_place(args.place)
-        game.cmd('travel', lm.SHRINES[warmup])
-        lm.wait_load(proc, out, 2, lm.LOAD_SECONDS, warmup)
-        if args.mode == 'cold':
-            lm.drop_game_files()
-        game.cmd('prof', 'start')
-        game.cmd('travel', lm.SHRINES[args.place])
-        lm.wait_load(proc, out, 3, lm.LOAD_SECONDS, args.place)
-        game.cmd('prof', 'stop')
+        record(game, args.place, args.mode, functools.partial(lm.wait_load, proc, out), lm.drop_game_files)
         end = time.monotonic() + WRITE_SECONDS
         while not written_capture(lm.read_log(out)):
             if time.monotonic() > end:
@@ -63,17 +73,20 @@ def capture(args, exe, out):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description='Graba la traza por hilos de un viaje, con la partida y los ajustes de load_measure.py.')
+    ap = argparse.ArgumentParser(description='Graba la traza por hilos de una carga, con la partida y los ajustes de load_measure.py.')
     ap.add_argument('exe', help='un savagewind, su carpeta o su árbol')
-    ap.add_argument('--place', choices=lm.CIRCUIT, default='Rito', help='el destino del viaje que se graba')
+    ap.add_argument('--place', choices=(CONTINUE,) + lm.CIRCUIT, default='Rito',
+                    help='la carga que se graba: Continuar, o el viaje a un destino')
     ap.add_argument('--set', type=lm.setting, action='append', default=[], metavar='AJUSTE=VALOR',
                     help='cambia un ajuste del ini de medida')
     ap.add_argument('--mode', choices=tuple(lm.MODES), default='warm',
-                    help='el viaje grabado con los archivos del juego en memoria (warm) o fuera de ella (cold)')
+                    help='la carga grabada con los archivos del juego en memoria (warm) o fuera de ella (cold)')
     ap.add_argument('--prof-mb', type=int, default=2048, help='la memoria de la captura')
     ap.add_argument('--port', type=swctl.port_number, default=7790)
     ap.add_argument('--out', help='la carpeta de la traza (build/traces/<fecha>)')
     args = ap.parse_args(argv)
+    if args.place == CONTINUE and args.mode == 'cold':
+        ap.error('Continuar solo se graba en caliente')
     exe = lm.executable(args.exe)
     save = lm.prepare_save()
     out = args.out or os.path.join(lm.ROOT, 'build', 'traces', datetime.datetime.now().strftime('%Y%m%d-%H%M%S'))
@@ -89,7 +102,7 @@ def main(argv=None):
     except (lm.Discard, lm.Broken) as e:
         raise SystemExit(str(e))
     facts = lm.run_facts({'Versión': (exe, os.path.join(out, 'cache'))}, args.set, save)
-    facts += [('Viaje', args.place), ('Modo', lm.MODES[args.mode])]
+    facts += [('Carga', args.place), ('Modo', lm.MODES[args.mode])]
     with open(os.path.join(out, 'datos.md'), 'w', encoding='utf-8') as f:
         f.write('# Traza de carga\n\n' + ''.join('- {}: {}\n'.format(k, v) for k, v in facts))
     with open(os.path.join(out, 'informe.txt'), 'w', encoding='utf-8') as f:
