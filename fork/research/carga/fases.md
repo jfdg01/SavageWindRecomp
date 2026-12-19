@@ -1,6 +1,6 @@
 # En qué se va el tiempo de un viaje
 
-- **Un viaje rápido a 60 fps tarda unos 5 s.** Son datos de una pasada, en [El viaje sin la espera](#el-viaje-sin-la-espera). La medida con intervalo va en #31.
+- **Un viaje rápido a 60 fps tarda unos 5 s.** Son datos de una pasada, en [El viaje sin la espera](#el-viaje-sin-la-espera).
 - **La espera al sonido del mundo viejo está quitada**, y la pantalla negra sube de golpe. Con la espera, un viaje tarda unos 8.9 s.
 - **La espera a la pantalla negra se queda.** Sin ella se ve cómo el juego desmonta el mundo viejo.
 - Las conclusiones de abajo, la línea de tiempo y la tabla de los hilos son de un ejecutable con la espera al sonido.
