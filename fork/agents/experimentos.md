@@ -22,7 +22,7 @@ Un agente carga solo lo que su tarea necesita, como en un código bien partido e
 
 - **Un resultado entra en el archivo que ya trata su tema**, junto a los experimentos relacionados. Un archivo cubre un tema, y no un experimento ni una issue.
 - **Un archivo se parte cuando una tarea típica carga mucho que no usa**, como 100 líneas para usar 20. Pasa a ser una carpeta con su nombre, con un archivo por tema y un `README.md` que dice qué pregunta responde cada uno. Un archivo de la carpeta que crece se parte igual.
-- **Los temas salen del contenido.** El nombre del archivo dice qué hay dentro, como `lecturas.md`. Dos archivos que siempre se leen juntos son uno solo.
+- **Los temas salen del contenido.** El nombre del archivo dice qué hay dentro, como `lecturas.md`. Dos archivos que siempre se leen juntos van en la misma carpeta, y se juntan en uno solo cuando los dos son pequeños.
 - **Un dato vive en un solo archivo**, y los demás lo enlazan.
 - **Una idea descartada entra también**: evita que otro agente la pruebe otra vez.
 - **Una hipótesis va marcada**, y sale cuando un experimento la confirma o la descarta.
