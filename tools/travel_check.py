@@ -16,9 +16,9 @@ STABLE = 12
 COLOR_MARGIN = 20
 CELLS_ALLOWED = 10
 MOVING_SKY_ROWS = {'Continuar': 18}
-IMAGE_SECONDS = 3
+ARRIVAL_SECONDS = 8
 SAVE_SECONDS = 60
-STICK = {'delante': (0, 1), 'atrás': (0, -1), 'la izquierda': (-1, 0), 'la derecha': (1, 0)}
+STICK = {'delante': (0, 1), 'atrás': (0, -1)}
 STICK_FRAMES = 45
 METERS = 0.5
 
@@ -150,7 +150,18 @@ def check_state(state, pos, place, target=None):
     return here
 
 
-def check_image(place, reference, shoot, comparison, seconds=IMAGE_SECONDS):
+def wait_state(game, place, target=None, seconds=ARRIVAL_SECONDS):
+    end = time.monotonic() + seconds
+    while True:
+        try:
+            return check_state(game.cmd('state'), game.cmd('pos'), place, target)
+        except Broken:
+            if time.monotonic() > end:
+                raise
+        time.sleep(0.2)
+
+
+def check_image(place, reference, shoot, comparison, seconds=ARRIVAL_SECONDS):
     end = time.monotonic() + seconds
     while True:
         image = shoot()

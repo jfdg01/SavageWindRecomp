@@ -165,6 +165,16 @@ class Travel(unittest.TestCase):
                 with self.assertRaisesRegex(SystemExit, 'otra versión'):
                     lm.main(command)
 
+    def test_first_travels_share_a_save(self):
+        reference = {'places': {place: {'pos': None, 'stick': None} for place, _ in lm.LOADS},
+                     'always': [[str(i)] for i in range(len(lm.LOADS))]}
+        with mock.patch.object(lm, 'travel_check') as check, mock.patch.object(lm, 'saved_changes', lambda *a: a[-1]):
+            visit = lm.checker(reference, True, {})
+            for i in range(5):
+                visit(None, '', i)
+        self.assertEqual([c.args[:3] for c in check.check_save.call_args_list],
+                         [('Kakariko, Rito, Gerudo', 0, {'1', '2', '3'}), ('Zora', 3, {'4'})])
+
     def test_reference_of_another_machine(self):
         with tempfile.TemporaryDirectory() as d, mock.patch.object(lm, 'REFERENCE', d):
             with self.assertRaisesRegex(SystemExit, 'Falta la referencia'):

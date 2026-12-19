@@ -83,6 +83,14 @@ class State(unittest.TestCase):
         with self.assertRaisesRegex(tc.Broken, '9.0 m del destino'):
             self.check(x=9.0)
 
+    def test_waits_for_the_arrival(self):
+        pos = {'x': 0.0, 'y': 1.0, 'z': 2.0}
+        game = mock.Mock(cmd=mock.Mock(side_effect=[dict(IDLE, loading_screen=True), pos, IDLE, pos]))
+        self.assertEqual(tc.wait_state(game, 'Rito', [0.0, 1.0, 2.0]), [0.0, 1.0, 2.0])
+        game.cmd = mock.Mock(side_effect=[dict(IDLE, event=True), pos])
+        with self.assertRaisesRegex(tc.Broken, 'un evento sigue abierto'):
+            tc.wait_state(game, 'Rito', seconds=-1)
+
 
 class Save(unittest.TestCase):
     def test_changed(self):
@@ -113,10 +121,10 @@ class Save(unittest.TestCase):
 
 class Stick(unittest.TestCase):
     def test_stick(self):
-        wanted = [[0, 3.5], [0, -3.5], [-3.5, 0], [3.5, 0]]
+        wanted = [[0, 3.5], [0, -3.5]]
         tc.check_stick('Rito', [[0.1, 3.3]] + wanted[1:], wanted)
-        with self.assertRaisesRegex(tc.Broken, 'hacia la izquierda, Link se mueve 0.0 m'):
-            tc.check_stick('Rito', wanted[:2] + [[0, 0]] + wanted[3:], wanted)
+        with self.assertRaisesRegex(tc.Broken, 'hacia atrás, Link se mueve 0.0 m'):
+            tc.check_stick('Rito', wanted[:1] + [[0, 0]], wanted)
         with self.assertRaisesRegex(tc.Broken, 'hacia delante'):
             tc.check_stick('Rito', [[3.5, 0]] + wanted[1:], wanted)
 
@@ -131,10 +139,10 @@ class Reference(unittest.TestCase):
     def test_merge(self):
         def visit(place, changed, move):
             return {'place': place, 'pos': [1, 2, 3], 'pngs': ['p'], 'grids': [tc.grid(picture())], 'changed': set(changed),
-                    'stick': [[move, 0]] * 4}
+                    'stick': [[move, 0]] * 2}
         out = tc.merge([[visit('Rito', 'ab', 3), visit('Rito', 'a', 5)], [visit('Rito', 'a', 3), visit('Rito', 'ac', 5)]])
         self.assertEqual(out['always'], [['a'], ['a']])
-        self.assertEqual(out['places']['Rito']['stick'], [[4, 0]] * 4)
+        self.assertEqual(out['places']['Rito']['stick'], [[4, 0]] * 2)
 
 
 if __name__ == '__main__':

@@ -43,6 +43,7 @@ REFERENCE = os.path.join(ROOT, 'build', 'travel-reference')
 SAVE_DATA = os.path.join(ROOT, 'tools', 'travel_save_data.txt')
 BOOTUP = os.path.join(GAME_FILES, 'romfs', 'Pack', 'Bootup.pack')
 SHOTS = 6
+FIRST_SAVE = 3
 FULL_SETTINGS = {'frame_rate': '60', 'weather': 'cloudy'}
 
 CIRCUIT = ('Kakariko', 'Rito', 'Gerudo', 'Zora')
@@ -328,10 +329,10 @@ def read_log(run_dir):
         return f.read()
 
 
-def wait_load(proc, run_dir, count, seconds, what, mark=lambda: None):
+def wait_load(proc, run_dir, count, seconds, what, mark=lambda: None, line='post_seconds'):
     end = time.monotonic() + seconds
     while time.monotonic() < end:
-        if sum('post_seconds' in load for load in parse_loads(read_log(run_dir))) >= count:
+        if sum(line in load for load in parse_loads(read_log(run_dir))) >= count:
             return
         if proc.poll() is not None:
             raise Broken('una carga falla: el juego se cierra en {} (código {})'.format(what, proc.returncode))
@@ -363,11 +364,11 @@ def shoot(game):
     return travel_check.read_png(path), path
 
 
-def saved_changes(game, run_dir, i, names):
+def saved_changes(game, run_dir, i, names, since):
     def kept(n):
-        return os.path.join(run_dir, 'partida-{}.sav'.format(n)) if n >= 0 else os.path.join(SAVE, SAVE_SLOT, 'game_data.sav')
+        return os.path.join(run_dir, 'partida-{}.sav'.format(n)) if n else os.path.join(SAVE, SAVE_SLOT, 'game_data.sav')
     shutil.copy(travel_check.ask_save(game, os.path.join(run_dir, 'save'), LOADS[i][0]), kept(i))
-    return travel_check.changed(*(travel_check.read_save(kept(n)) for n in (i - 1, i)), names)
+    return travel_check.changed(*(travel_check.read_save(kept(n)) for n in (since, i)), names)
 
 
 def save_names():
@@ -380,12 +381,15 @@ def checker(reference, full, names):
     def visit(game, run_dir, i):
         place = LOADS[i][0]
         wanted = reference['places'][place]
-        here = travel_check.check_state(game.cmd('state'), game.cmd('pos'), place, wanted['pos'])
-        if full:
-            travel_check.check_image(place, wanted, lambda: shoot(game)[0],
-                                     os.path.join(run_dir, 'imagen-{}-{}.png'.format(i, place)))
-            travel_check.check_save(place, saved_changes(game, run_dir, i, names), reference['always'][i], allowed)
-            travel_check.check_stick(place, travel_check.move_stick(game), wanted['stick'])
+        if not full:
+            return travel_check.check_state(game.cmd('state'), game.cmd('pos'), place, wanted['pos'])
+        here = travel_check.wait_state(game, place, wanted['pos'])
+        travel_check.check_image(place, wanted, lambda: shoot(game)[0], os.path.join(run_dir, 'imagen-{}-{}.png'.format(i, place)))
+        if i >= FIRST_SAVE:
+            since = i - 1 if i > FIRST_SAVE else 0
+            travel_check.check_save(', '.join(p for p, _ in LOADS[since + 1:i + 1]), saved_changes(game, run_dir, i, names, since),
+                                    set().union(*reference['always'][since + 1:i + 1]), allowed)
+        travel_check.check_stick(place, travel_check.move_stick(game), wanted['stick'])
         return here
     return visit
 
@@ -402,7 +406,7 @@ def recorder(seen, names):
             pngs.append(shutil.move(path, os.path.join(run_dir, 'captura-{}-{}-{}.png'.format(i, place, n))))
             grids.append(travel_check.grid(image))
         seen.append({'place': place, 'pos': here, 'grids': grids, 'pngs': pngs,
-                     'changed': saved_changes(game, run_dir, i, names), 'stick': travel_check.move_stick(game)})
+                     'changed': saved_changes(game, run_dir, i, names, i - 1) if i else [], 'stick': travel_check.move_stick(game)})
         return here
     return visit
 
@@ -414,8 +418,8 @@ def load_again(args, exe, run_dir, env, target):
     game = None
     try:
         game = perf_routes.Game(args.port)
-        wait_load(proc, run_dir, 1, BOOT_SECONDS, 'la partida guardada')
-        travel_check.check_state(game.cmd('state'), game.cmd('pos'), 'la partida guardada', target)
+        wait_load(proc, run_dir, 1, BOOT_SECONDS, 'la partida guardada', line='total_ms')
+        travel_check.wait_state(game, 'la partida guardada', target)
     finally:
         perf_routes.stop_game(game, proc, log)
 
@@ -451,7 +455,8 @@ def boot(args, exe, mode, run_dir, visit=None, full=False):
                         drop_game_files()
                     mark()
                     game.cmd('travel', SHRINES[place])
-                wait_load(proc, run_dir, i + 1, LOAD_SECONDS if i else BOOT_SECONDS, place, mark)
+                wait_load(proc, run_dir, i + 1, LOAD_SECONDS if i else BOOT_SECONDS, place, mark,
+                          'total_ms' if full and not args.record else 'post_seconds')
                 if full:
                     game.cmd('time', HOUR)
                 here = visit(game, run_dir, i) if visit else None
@@ -468,6 +473,8 @@ def boot(args, exe, mode, run_dir, visit=None, full=False):
         raise e if isinstance(e, Broken) else Broken('una carga falla: {}'.format(e))
     finally:
         shutil.rmtree(os.path.join(run_dir, 'save'), ignore_errors=True)
+    if full:
+        return True
     turbo = read_text(TURBO) if os.path.exists(TURBO) else ''
     return [dict(load, turbo=turbo, **conditions(load, marks, samples)) for load in boot_rows(read_log(run_dir))]
 
