@@ -5,6 +5,7 @@ Lo comprobado sobre la espera total, para no medirlo dos veces. Los términos es
 - [`fases.md`](fases.md): en qué se va el tiempo de un viaje y de Continuar, y qué hace cada hilo en la pantalla de carga.
 - [`tope-de-fps.md`](tope-de-fps.md): por qué los fps cambian la espera total, y qué pasa en `nvn-queue` y la GPU sin tope.
 - [`lecturas.md`](lecturas.md): el disco, Yaz0 y los archivos leídos dos veces.
+- [`tras-el-control.md`](tras-el-control.md): los parones justo después de una carga, y cuáles no son del juego.
 - [`medir.md`](medir.md): cuánto ruido tiene la medida, qué engaña y qué variables deja libres.
 
 ## Las condiciones de los datos
