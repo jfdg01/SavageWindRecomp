@@ -49,6 +49,7 @@ extern "C" {
 #include "../hle.h"
 #include "../items.h"
 #include "../motion.h"
+#include "../prof.h"
 #include "../settings.h"
 bool rtr_supported(void);  // (nvn/vulkan/raytrace.h)
 bool rtr_started_with(void);
@@ -319,6 +320,50 @@ static void notice_draw(const ImGuiIO &io, float scale) {
     dl->AddRectFilled(a, b, IM_COL32(0x13, 0x14, 0x17, 225), 8 * scale);
     dl->AddRect(a, b, UI_BORDER, 8 * scale, 0, 1.5f * scale);
     dl->AddText(f, fs, ImVec2(a.x + pad, a.y + pad * 0.5f), UI_TEXT, g_notice, NULL, wrap);
+}
+
+static ProfView g_prof_view;
+static bool prof_poll(void) {
+    static uint32_t seen;
+    prof_view(&g_prof_view);
+    if (g_prof_view.results != seen) {
+        seen = g_prof_view.results;
+        char text[512];
+        switch (g_prof_view.result) {
+        case PROF_SAVED:
+            snprintf(text, sizeof text, tr("Trace saved: %s"), g_prof_view.file);
+            menu_notice(text, 4000);
+            break;
+        case PROF_SAVED_FULL:
+            snprintf(text, sizeof text, tr("Trace saved (buffer full): %s"), g_prof_view.file);
+            menu_notice(text, 4000);
+            break;
+        case PROF_WRITE_FAILED: menu_notice(tr("The trace could not be saved.")); break;
+        case PROF_REFUSED_BUSY: menu_notice(tr("The trace could not start: the last one is still being saved.")); break;
+        case PROF_REFUSED_REBOOT: menu_notice(tr("The trace could not start: the game is restarting.")); break;
+        case PROF_REFUSED_MEMORY: menu_notice(tr("The trace could not start: not enough memory.")); break;
+        }
+    }
+    return g_prof_view.state != PROF_IDLE;
+}
+static void prof_indicator_draw(const ImGuiIO &io, float scale) {
+    if (g_prof_view.state == PROF_IDLE) return;
+    char text[128];
+    if (g_prof_view.state == PROF_CAPTURING)
+        snprintf(text, sizeof text, tr("Trace %.0f s, %u%%"), g_prof_view.seconds, g_prof_view.percent);
+    else
+        snprintf(text, sizeof text, "%s", tr("Saving trace"));
+    ImDrawList *dl = ImGui::GetForegroundDrawList();
+    ImFont *f = ImGui::GetFont();
+    float fs = 24 * scale, pad = 10 * scale, dot = 7 * scale;
+    ImVec2 ts = f->CalcTextSizeA(fs, FLT_MAX, 0, text);
+    ImVec2 b(io.DisplaySize.x - 20 * scale, 20 * scale + ts.y + pad);
+    ImVec2 a(b.x - ts.x - 3 * pad - 2 * dot, 20 * scale);
+    dl->AddRectFilled(a, b, IM_COL32(0x13, 0x14, 0x17, 225), 8 * scale);
+    dl->AddRect(a, b, UI_BORDER, 8 * scale, 0, 1.5f * scale);
+    dl->AddCircleFilled(ImVec2(a.x + pad + dot, (a.y + b.y) * 0.5f), dot,
+                        g_prof_view.state == PROF_CAPTURING ? IM_COL32(0xE0, 0x30, 0x30, 255) : UI_TEXT);
+    dl->AddText(f, fs, ImVec2(a.x + 2 * pad + 2 * dot, a.y + pad * 0.5f), UI_TEXT, text);
 }
 
 bool menu_handle_event(const SDL_Event *e) {
@@ -3788,7 +3833,8 @@ static bool menu_draws(bool *pointer_hover = NULL, float *pointer_box = NULL, bo
     bool gyro_on = pc_gyro_scene_view(gyro ? gyro : &gs);
     if (pointer_hover) *pointer_hover = hover;
     if (gyro_show) *gyro_show = gyro_on;
-    return g_open.load() || g_kbd.load() == 1 || g_sizes.load() || console_is_open() || gyro_on || hover ||
+    bool prof_shown = prof_poll();
+    return prof_shown || g_open.load() || g_kbd.load() == 1 || g_sizes.load() || console_is_open() || gyro_on || hover ||
            g_settings.perf_overlay != PERF_OFF || g_settings.show_health || inventory_durability_active() || act_log_enabled() || quick_inventory_sort_hint() || quick_drop_hint_state() ||
            collect_map_shown() || ach_ui_active() || bench_hud_visible() || tilinkbeats_draws() || SDL_GetTicks() < g_notice_until.load();
 }
@@ -3887,6 +3933,7 @@ void menu_render(void *cmd, uint32_t target_w, uint32_t target_h) {
     rt_start_notice();
 #endif
     notice_draw(io, scale);
+    prof_indicator_draw(io, scale);
     if (act_log_enabled()) act_overlay_draw(io, scale);
     if (!open && !kbd && !sizes && !con && (inventory_durability_active() || quick_inventory_sort_hint() || quick_drop_hint_state())) quick_inventory_hint_draw(io);
     if (!open && !kbd && !sizes && !con) collect_map_draw(io);

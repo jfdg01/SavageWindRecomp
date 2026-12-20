@@ -29,10 +29,21 @@ extern "C" {
 // ---- control (any thread; the command layer, the hotkey and the environment variable call these)
 bool prof_start(void);             // false: already running, still writing the last file, a reboot is pending, or no memory
 void prof_stop(void);              // ends the capture; the file is written in the background
-bool prof_toggle(void);            // start, stop, or acknowledge a full buffer; true = now capturing
+bool prof_toggle(void);            // start or stop; true = now capturing
 bool prof_active(void);
 // One line of state for a command: capturing / writing / idle, how full the buffer is, the last file.
 void prof_status(char *out, size_t n);
+enum { PROF_IDLE, PROF_CAPTURING, PROF_WRITING };
+enum { PROF_SAVED, PROF_SAVED_FULL, PROF_WRITE_FAILED, PROF_REFUSED_BUSY, PROF_REFUSED_REBOOT, PROF_REFUSED_MEMORY, PROF_STARTED };
+typedef struct {
+    int state;
+    double seconds;
+    unsigned percent;
+    uint32_t results;
+    int result;
+    char file[128];
+} ProfView;
+void prof_view(ProfView *v);
 void prof_frame(uint64_t frame);   // the presenting thread, at the start of each frame
 void prof_thread_name(const char *name);
 void prof_guest_thread(uint32_t number, uint32_t prio);

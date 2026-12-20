@@ -105,5 +105,8 @@ class LifecycleTest(unittest.TestCase):
         self.assertEqual(sorted(totals), [(10, 'pending tally', 1, 0), (10, 'pending total', 1, 222),
                                          (10, 'stored total', 1, 111)])
 
+    def test_view_reports_progress_and_each_result(self):
+        self.assertTrue(self.run_case('view').frame_marks)
+
     def test_writer_failure_allows_a_later_capture(self):
         self.assertTrue(self.run_case('write-failure').frame_marks)

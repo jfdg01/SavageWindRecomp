@@ -46,10 +46,9 @@ __thread ProfCursor *t_prof;
 static __thread char t_name[32];
 static __thread uint32_t t_number, t_prio;
 
-enum { IDLE, CAPTURING, WRITING };
+enum { IDLE = PROF_IDLE, CAPTURING = PROF_CAPTURING, WRITING = PROF_WRITING };
 static atomic_int state;
 static atomic_bool stop_requested;  // the pool filled up: the presenting thread ends the capture at the next frame
-static atomic_bool full_stop_pending;  // the next toggle acknowledges the automatic stop
 static int gpu_on;
 static void (*gpu_finish)(void);
 static pthread_mutex_t control_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -104,6 +103,10 @@ static atomic_uint next_chunk;
 
 static uint64_t ticks0, ns0, ticks1, ns1, unix0;
 static char last_file[256];
+static pthread_mutex_t result_lock = PTHREAD_MUTEX_INITIALIZER;
+static uint32_t results;
+static int last_result;
+static char result_file[128];
 
 uint32_t prof_register(ProfSite *s) {
     pthread_mutex_lock(&site_lock);
@@ -437,9 +440,10 @@ const char *prof_last_file(void) {
     return copy;
 }
 
-bool prof_start(void) {
+static int start_capture(void) {
     pthread_mutex_lock(&control_lock);
-    if (atomic_load(&state) != IDLE || rt_reboot_requested()) { pthread_mutex_unlock(&control_lock); return false; }
+    if (atomic_load(&state) != IDLE) { pthread_mutex_unlock(&control_lock); return PROF_REFUSED_BUSY; }
+    if (rt_reboot_requested()) { pthread_mutex_unlock(&control_lock); return PROF_REFUSED_REBOOT; }
     pthread_once(&cursor_once, init_cursor_key);
     if (!pool) {
         const char *mb = getenv("SAVAGEWIND_PROF_MB");
@@ -459,13 +463,12 @@ bool prof_start(void) {
             threads = NULL;
             LOG("[prof] no memory for the capture buffer (%ld MB)\n", n);
             pthread_mutex_unlock(&control_lock);
-            return false;
+            return PROF_REFUSED_MEMORY;
         }
     }
     atomic_store(&next_chunk, 0);
     atomic_store(&nthreads, 0);
     atomic_store(&stop_requested, false);
-    atomic_store(&full_stop_pending, false);
     unix0 = (uint64_t)time(NULL);
     ns0 = plat_now_ns();
     __atomic_store_n(&ticks0, prof_ticks(), __ATOMIC_RELAXED);
@@ -478,7 +481,18 @@ bool prof_start(void) {
     prof_sampler_begin();
     LOG("[prof] capture started (buffer %u MB)\n", (unsigned)((uint64_t)pool_chunks * CHUNK_RECS * sizeof(ProfRec) >> 20));
     pthread_mutex_unlock(&control_lock);
-    return true;
+    return PROF_STARTED;
+}
+
+bool prof_start(void) { return start_capture() == PROF_STARTED; }
+
+static void set_result(int result, const char *path) {
+    const char *slash = strrchr(path, '/');
+    pthread_mutex_lock(&result_lock);
+    last_result = result;
+    snprintf(result_file, sizeof result_file, "%s", slash ? slash + 1 : path);
+    results++;
+    pthread_mutex_unlock(&result_lock);
 }
 
 static void put32(FILE *f, uint32_t v) { fwrite(&v, 4, 1, f); }
@@ -546,6 +560,7 @@ static void *writer_main(void *arg) {
     }
     FILE *f = fopen(path, "wb");
     uint64_t records = 0;
+    int result = PROF_WRITE_FAILED;
     if (!f) {
         LOG("[prof] cannot write %s\n", path);
     } else {
@@ -621,6 +636,7 @@ static void *writer_main(void *arg) {
             pthread_mutex_lock(&control_lock);
             snprintf(last_file, sizeof last_file, "%s", path);
             pthread_mutex_unlock(&control_lock);
+            result = atomic_load(&stop_requested) ? PROF_SAVED_FULL : PROF_SAVED;
             LOG("[prof] wrote %s: %llu events, %u threads, %.2f s\n", path, (unsigned long long)records, nt,
                 (double)(ns1 - ns0) / 1e9);
         }
@@ -629,6 +645,7 @@ static void *writer_main(void *arg) {
     memset(pool, 0, (size_t)used * CHUNK_RECS * sizeof(ProfRec));
     pthread_mutex_unlock(&site_lock);
     pthread_mutex_unlock(&registry_lock);
+    set_result(result, path);
     atomic_store(&state, IDLE);
     return NULL;
 }
@@ -641,10 +658,7 @@ void prof_stop(void) {
     snapshot_waits();
     ticks1 = prof_ticks();
     ns1 = plat_now_ns();
-    if (atomic_load(&stop_requested)) {
-        atomic_store(&full_stop_pending, true);
-        LOG("[prof] buffer full, stopping capture\n");
-    }
+    if (atomic_load(&stop_requested)) LOG("[prof] buffer full, stopping capture\n");
     pthread_t th;
     bool started = pthread_create(&th, NULL, writer_main, NULL) == 0;
     if (started) pthread_detach(th);
@@ -658,15 +672,30 @@ void prof_shutdown(void) {
 }
 
 bool prof_toggle(void) {
-    if (atomic_exchange(&full_stop_pending, false)) {
-        LOG("[prof] capture already ended (buffer full); press F6 again to start a capture\n");
-        return false;
-    }
     if (prof_active()) {
         prof_stop();
         return false;
     }
-    return prof_start();
+    int r = start_capture();
+    if (r != PROF_STARTED) set_result(r, "");
+    return r == PROF_STARTED;
+}
+
+void prof_view(ProfView *v) {
+    v->state = atomic_load(&state);
+    v->seconds = 0;
+    v->percent = 0;
+    if (v->state == CAPTURING) {
+        uint32_t used = atomic_load(&next_chunk);
+        if (used > pool_chunks) used = pool_chunks;
+        v->seconds = (double)(plat_now_ns() - ns0) / 1e9;
+        v->percent = (unsigned)((uint64_t)used * 100 / pool_chunks);
+    }
+    pthread_mutex_lock(&result_lock);
+    v->results = results;
+    v->result = last_result;
+    snprintf(v->file, sizeof v->file, "%s", result_file);
+    pthread_mutex_unlock(&result_lock);
 }
 
 void prof_status(char *out, size_t n) {
