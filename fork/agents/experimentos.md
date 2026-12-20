@@ -12,6 +12,7 @@ Un experimento responde a la pregunta de una issue. La issue lleva la pregunta y
   - los números, con su intervalo del 95 % y el veredicto del script si hay más de una pasada;
   - las hipótesis, aparte y marcadas sin comprobar;
   - lo que quedó sin medir. Abre una issue solo si puede cambiar una decisión.
+- **Un experimento se poda al escribir su resultado.** En su carpeta de `build/` quedan los CSV, los logs, los ajustes y los análisis. Las capturas, los vídeos, las partidas y las copias del juego se borran: una medida se puede lanzar otra vez. Una traza se guarda, con su ejecutable, solo si un archivo de `fork/research/` la cita. Una traza sin cita se borra al cerrar la issue que la usa.
 - **Una comprobación confirma que el cambio de B actuó.** Un dato del log o de `loads.csv` lo demuestra, como `core_wait` a 0 sin fichas de núcleo.
 - **Un análisis de traza que no responde a la pregunta de su issue abre una issue `pendiente`.** La issue nombra la zona o el número que faltó, con la traza que lo mostró.
 - **Una mejora de `tools/load_analysis.py` se corre otra vez sobre las trazas que citan los archivos de `fork/research/carga/`**, guardadas en `build/traces/`. Una conclusión que cambia se corrige en su archivo.
