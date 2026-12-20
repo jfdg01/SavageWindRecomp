@@ -632,9 +632,9 @@ static void fatal_trace(void) {
             bool seen = false;
             for (int j = 19; j < i; j++) seen |= c->x[j] == p;
             if (seen || (p & 7) || p < HEAP_BASE || !control_mem_peek(p, w, sizeof w)) continue;
-            fprintf(stderr, "  [x%d]", i);
-            for (int k = 0; k < 16; k++) fprintf(stderr, "%s%llx", k == 8 ? "\n       " : " ", (unsigned long long)w[k]);
-            fprintf(stderr, "\n");
+            LOG_CRASH("  [x%d]", i);
+            for (int k = 0; k < 16; k++) LOG_CRASH("%s%llx", k == 8 ? "\n       " : " ", (unsigned long long)w[k]);
+            LOG_CRASH("\n");
         }
     }
     extern int fs_recent_files(const char **out, int max);  // runtime/services/fs.c

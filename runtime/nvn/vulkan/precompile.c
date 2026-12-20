@@ -354,7 +354,7 @@ static void pipe_crash_note(void) {
         uint64_t id = pair_id(w, &w->pairs[pi]);
         int fd = open(crashed_path, O_WRONLY | O_CREAT | O_TRUNC | O_BINARY, 0644);
         if (fd >= 0) {
-            if (write(fd, &id, 8) != 8) fprintf(stderr, "  (the compile could not be noted)\n");
+            if (write(fd, &id, 8) != 8) LOG_CRASH("  (the compile could not be noted)\n");
             close(fd);
         }
     }
