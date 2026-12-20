@@ -15,4 +15,4 @@ description: Graba en vídeo el viaje rápido de una o varias versiones del jueg
 - La ventana se graba visible y en primer plano: avisa al dueño si está delante de la 3090.
 - Una opción de benchopt va en un envoltorio como `build/negro-B.sh`, porque `load_measure` borra las variables `SAVAGEWIND_*`.
 - Link levanta el escudo con ZL desde la orden `travel`: el escudo en el vídeo es la prueba visible del control. La salida dice cuándo gira la cámara, o `nunca`.
-- Manda `build/video/<nombre>/viaje.mp4` con `SendUserFile`, con el tiempo de control de cada clip.
+- Manda cada vídeo al dueño en cuanto el montaje acaba, sin esperar a que lo pida: `build/video/<nombre>/viaje.mp4` con `SendUserFile` y `status: proactive`. El pie lleva el tiempo de control de cada clip.
