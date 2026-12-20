@@ -97,6 +97,43 @@ A es el commit `56fbd20`. B es el mismo con `respawn_fade_skip` de `runtime/hle/
 
 Sin medir: otros fps, y cargar una partida desde el menú de pausa.
 
+## La carga en negro
+
+- **Con `black_loads` a 1, cada fundido dura 200 ms, de entrada y de salida, a 30, 60 y 120 fps.** Vale para Continuar, el viaje y la muerte. Lo dice la línea `[load] black fades` del log.
+- **El ajuste a 1 cuesta unos 215 ms por viaje**, el fundido de entrada. Continuar cuesta unos 350 ms.
+- **Con el ajuste a 0, el commit `31a2782` no cambia la espera total.**
+
+### Los fundidos
+
+`build/savagewind` del commit `ed326a9` con la línea del log, y `black_loads` a 1. Un arranque por fps con un script de una sola vez: Continuar, dos viajes con `travel` (Kakariko y Rito) y una muerte con `kill`. A 120 fps, tres arranques. Datos en `build/fades/fps-*` (#48).
+
+| fps | Entrada (ms) | Salida (ms) |
+|---|---|---|
+| 30 | 200 en las 4 cargas | 200 en las 4 cargas |
+| 60 | 200 en las 4 cargas | 200 en las 4 cargas |
+| 120 | 200 en las 12 cargas | 200 en 9, 192 en 2, 214 en 1 |
+
+- El margen es un frame: 33 ms a 30 fps, 17 a 60 y 8 a 120.
+- El 214 sale en un Continuar, y los otros dos arranques dan 200. Es un frame largo, y no el fundido.
+
+### El ajuste a 0 y a 1
+
+`tools/load_measure.py --mode warm --boots 1`, un arranque por versión, sin intervalo. RTX 3090, driver 595.112.07.
+
+- **A 0 contra 0:** A es `60eba82` y B es `31a2782`, los dos con el ajuste a 0. Datos en `build/loads/negro-a0-b0`.
+- **0 contra 1:** el mismo `build/savagewind` de `ed326a9`. B pasa por un envoltorio que escribe `black_loads = 1` en su ini. La prueba de viaje pasa con B. Datos en `build/loads/negro-0-contra-1`.
+
+| Media por carga | A 0 (ms) | B 0 (ms) | Ajuste a 0 (ms) | Ajuste a 1 (ms) |
+|---|---|---|---|---|
+| Continuar | 3797 | 3660 | 2170 | 2516 |
+| Primera vuelta | 4656 | 4617 | 2411 | 2631 |
+| Segunda vuelta | 4553 | 4585 | 2396 | 2608 |
+
+- A 0 contra 0 difiere en +32 ms en la segunda vuelta, dentro del ruido de [`medir.md`](medir.md).
+- Las dos medidas no se comparan entre sí: `ed326a9` lleva `load_fast` y `black_no_draw`.
+
+Sin medir: el ajuste a 1 fuera de 1.9.0, donde el spinner conserva su espera de 0.87 s.
+
 ## La línea de tiempo
 
 Viaje a Rito tras un viaje a Kakariko, una traza por caso. `tools/load_trace.py build/savagewind`, y otra vez con `--set frame_rate=0`. Datos en `build/traces/tope-60` y `build/traces/sin-tope` (#15).
