@@ -41,6 +41,7 @@ deps_for() {
         opensuse*)        # Tumbleweed: libavformat-devel is its FFmpeg (headers in /usr/include/ffmpeg), SDL3 as SDL3-devel
             echo 'zypper -q modifyrepo --all --keep-packages; \
                 zypper -q --non-interactive --gpg-auto-import-keys refresh; \
+                zypper -q --non-interactive dup --no-recommends --allow-downgrade; \
                 zypper -q --non-interactive install --no-recommends \
                 make clang lld pkgconf-pkg-config SDL3-devel shaderc-devel vulkan-devel zlib-devel \
                 libavformat-devel libavcodec-devel libavutil-devel libswscale-devel' ;;
