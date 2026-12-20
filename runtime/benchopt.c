@@ -12,7 +12,7 @@
 // Steam Deck 8 to 64 lines all measured 2-2.7% off the render thread's cycles, 16 the most; 0 is the old code)
 #define OPT_DEFAULT(id) (OPT_##id == OPT_PREFETCH_CMDS ? 16 : OPT_##id == OPT_PREFETCH_CALLS ? 2 : OPT_##id == OPT_XLATE_LEAN ? 127 : OPT_##id == OPT_FB_BARRIER ? 3 : OPT_DEFAULT_GAME(id))
 // (the game-thread switches: window_poll in milliseconds)
-#define OPT_DEFAULT_GAME(id) (OPT_##id == OPT_WINDOW_POLL ? 4 : OPT_##id == OPT_LOAD_FAST ? 3 : 1)
+#define OPT_DEFAULT_GAME(id) (OPT_##id == OPT_WINDOW_POLL ? 4 : OPT_##id == OPT_LOAD_FAST ? 3 : OPT_##id == OPT_BLACK_NO_DRAW ? 0 : 1)
 #define X(id, name, text) [OPT_##id] = OPT_DEFAULT(id),
 int g_opt[OPT_COUNT] = {BENCHOPT_LIST(X)};
 static const int opt_default[OPT_COUNT] = {BENCHOPT_LIST(X)};

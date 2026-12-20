@@ -8305,11 +8305,28 @@ static uint32_t scan_max_u32(const uint32_t *s, uint32_t count, bool prim_restar
     return cur;
 }
 
+static bool one_shot_target(void);
 static void draw(CmdRec *r, bool indexed) {
     // Rasterizer discard: the primitives stop before rasterization, so nothing reaches the targets, depth, stencil or
     // occlusion queries. Its only output in NVN is transform feedback, which isn't implemented (cmdbuf.c), so the draw
     // has nothing left to do (a vertex shader writing storage buffers or images would be the one difference).
     if (st.rasterizer_discard) { stat_discarded++; return; }
+    static uint64_t black_skipped;
+    if (OPT_VAL(BLACK_NO_DRAW) && g_loading_black && !draw_must_happen() && !one_shot_target()) {
+        uint64_t now = renderer_present_count();
+        for (int i = 0; i < st.rt.ncolor && i < 8; i++) {
+            TexBackend *b = st.rt.color[i] ? st.rt.color[i]->backend : NULL;
+            if (b && b->drawn_frame != now) { b->prev_drawn = b->drawn_frame; b->drawn_frame = now; }
+        }
+        TexBackend *d = st.rt.depth ? st.rt.depth->backend : NULL;
+        if (d && d->drawn_frame != now) { d->prev_drawn = d->drawn_frame; d->drawn_frame = now; }
+        black_skipped++;
+        return;
+    }
+    if (black_skipped && !g_loading_black) {
+        LOG("[vk] loading black: %llu draws skipped\n", (unsigned long long)black_skipped);
+        black_skipped = 0;
+    }
     PROFD_T0();
     SW_ACC("exec/draw");
     draw_(r, indexed);
