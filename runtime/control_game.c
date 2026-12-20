@@ -443,7 +443,7 @@ static void cmd_goto(int argc, char **argv, ControlReply *r) {
     uint64_t pinfo = player_info();
     if (!pinfo) { control_fail(r, "No world loaded"); return; }
     float cur[3] = {*(float *)(uintptr_t)(pinfo + 0x88), *(float *)(uintptr_t)(pinfo + 0x8c), *(float *)(uintptr_t)(pinfo + 0x90)};
-    bool already = fabs(v[0] - cur[0]) < 0.05 && fabs(v[2] - cur[2]) < 0.05;  // (teleport refuses a move this small)
+    bool already = fabs(v[0] - cur[0]) < 0.05 && fabs(v[1] - cur[1]) < 0.05 && fabs(v[2] - cur[2]) < 0.05;  // (teleport refuses a move this small)
     if (!already) {
         char xs[40], ys[40], zs[40];
         snprintf(xs, sizeof xs, "%.4f", v[0]); snprintf(ys, sizeof ys, "%.4f", v[1]); snprintf(zs, sizeof zs, "%.4f", v[2]);
