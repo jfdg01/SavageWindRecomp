@@ -1,6 +1,6 @@
 # En qué se va el tiempo de un viaje y de Continuar
 
-- **Un viaje rápido a 60 fps tarda unos 5 s.** Son datos de una pasada, en [El viaje sin la espera](#el-viaje-sin-la-espera).
+- **Un viaje rápido a 60 fps tarda unos 2.6 s con `load_fast` 3, y 4.5 s sin recortes**: [`recortes.md`](recortes.md).
 - **La espera al sonido del mundo viejo está quitada**, y la pantalla negra sube de golpe. Con la espera, un viaje tarda unos 8.9 s.
 - **Continuar a 60 fps tarda unos 5.5 s, y volver de la muerte unos 3.1 s.** Las dos cargas saltan el fundido a la partida, que dura 1 s o más: [El fundido de Continuar y de la muerte](#el-fundido-de-continuar-y-de-la-muerte).
 - **La espera a la pantalla negra se queda.** Sin ella se ve cómo el juego desmonta el mundo viejo.
