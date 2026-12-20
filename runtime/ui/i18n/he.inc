@@ -1816,6 +1816,8 @@ T("Xbox menu confirm/back", "אישור/חזרה בסגנון Xbox בתפריט�
 T("Use the bottom button (Xbox A) to confirm and the right button (Xbox B) to go back in Savage Wind menus without swapping in-game controls.", "משתמש בכפתור התחתון (Xbox A) לאישור ובכפתור הימני (Xbox B) לחזרה בתפריטי Savage Wind בלי להחליף את הפקדים במשחק.")
 T("Quick replacement from chests", "החלפה מהירה מתיבות")
 T("Choose equipment to drop when its inventory is full after opening a chest, then receive the new item. Requires game version 1.9.0.", "בחר ציוד להשלכה כשהמלאי שלו מלא לאחר פתיחת תיבה, ולאחר מכן קבל את הפריט החדש. דורש גרסה 1.9.0 של המשחק.")
+T("Black loading screens", "מסכי טעינה שחורים")
+T("Loads fade to black instead of showing the screen with tips.", "הטעינות דוהות לשחור במקום להציג את המסך עם הטיפים.")
 T("Skip fast travel animation", "דילוג על אנימציית המסע המהיר")
 T("Fast travel starts loading at once, and Link is ready to move as soon as he arrives.", "המסע המהיר מתחיל להיטען מיד, ולינק יכול לזוז ברגע שהוא מגיע.")
 T("No enemy health regeneration", "ללא התחדשות חיים לאויבים")

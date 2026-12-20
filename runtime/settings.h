@@ -327,6 +327,7 @@ typedef struct {
     bool more_stamps;        // up to 99,999 stamps on the map instead of 100 (runtime/map_stamps.c)
     bool show_all_places;    // every shrine, tower, lab and stable on the map (runtime/place_display.c)
     bool map_clear_rate;     // the map's completion percentage before the game is cleared (runtime/assists.c)
+    bool black_loads;
     bool skip_travel_anim;  // fast travel without its two cutscenes (event_flow.c)
     bool no_enemy_regen;    // Master Mode's enemies do not heal over time (assists.c rt_no_enemy_regen)
     bool cook_great_success;  // every dish cooked at a pot is a great success (assists.c rt_cook_great_success)

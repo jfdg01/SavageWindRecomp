@@ -82,6 +82,35 @@ static CmdRec *next_scope(CmdRec *r) {
     return r;
 }
 
+static void test_black_loads(uint64_t at) {
+    uint64_t screen = at, name = at + 0x200, pane = at + 0x300;
+    memset((void *)(uintptr_t)at, 0, 0x600);
+    ST64(screen + 0xd0, name);
+    Cpu screen_cpu = {0}, pane_cpu = {0};
+    screen_cpu.x[0] = screen; pane_cpu.x[0] = pane;
+    tree_root = &pane_cpu;
+    static const struct { const char *screen, *pane; unsigned draws; } cases[] = {
+        {"Fade", "N_LogoInOut_01", 0}, {"Fade", "N_LogoInOut_02", 0},
+        {"Fade", "N_LogoInOut_03", 0}, {"Fade", "P_Capture_00", 0},
+        {"Fade", "P_Black_00", 1}, {"Fade", "P_BlackBG_00", 1},
+        {"PauseMenuBG_00", "P_Capture_00", 1}, {"FadeStatus_00", "N_ParamInOut_00", 0},
+        {"LoadSaveIcon_00", "Pa_SaveIcon_00", 1},
+    };
+    for (unsigned i = 0; i < sizeof cases / sizeof *cases; i++) {
+        strcpy((char *)(uintptr_t)name, cases[i].screen);
+        tree_pane(pane, cases[i].pane, 0, 0, 0);
+        for (int on = 0; on < 2; on++) {
+            g_black_load = on;
+            calls = 0;
+            rt_ui_layout_draw(&screen_cpu, native_tree_layout);
+            assert(calls == (on ? cases[i].draws : 1) && !in_load_fade);
+        }
+    }
+    assert(rt_load_black_rate() == LOAD_FADE_RATE);
+    g_black_load = false;
+    assert(rt_load_black_rate() == 1e6f);
+}
+
 int main(void) {
     // Unsupported versions and disabled options must not inspect version-specific guest fields.
     Cpu unsupported = {0};g_site.screen_mgr=1;g_game_version="unknown";
@@ -427,6 +456,7 @@ int main(void) {
         assert(scope_at(at) == UI_LAYOUT_HUD);
         ST64(screen + 0x30, 0); ST64(slots + 8 * 0x2a, 0); ST64(slots + 8 * 0x25, screen);
     }
+    test_black_loads(base + 0xf000);
     for (int i = 0; i < 40; i++) hud_scope_enter(&scope, UI_LAYOUT_CONTEXT);
     for (int i = 0; i < 40; i++) hud_scope_leave(&scope);
     assert(scope.kind == UI_LAYOUT_HUD);

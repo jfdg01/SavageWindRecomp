@@ -35,7 +35,7 @@ El tiempo desde que el jugador pide una carga hasta que controla a Link.
 _Evita_: tiempo de carga
 
 **Pantalla de carga**:
-La parte de la espera total en la que el juego muestra su pantalla con el consejo.
+La parte de la espera total en la que el juego tapa el mundo, con su consejo o en negro.
 _Evita_: tiempo de carga
 
 **Continuar**:

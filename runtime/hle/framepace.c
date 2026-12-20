@@ -398,17 +398,28 @@ static float menu_speed_mult(void) {
     return speed / 100.0f;
 }
 
-static void respawn_fade_skip(void) {
+static bool g_load_reveal;
+RT_ON_RESET(load_reveal_reset) { g_load_reveal = g_black_load = false; }
+
+static void load_fades(void) {
     uint64_t black = screen_at(0x4e);
-    if (!black || VF(uint8_t, black, 0xfe) != 3 || strcmp(event_name(), "Demo025_0")) return;
+    int state = black ? VF(uint8_t, black, 0xfe) : 0;
+    if (framepace_loading_ui()) g_load_reveal = true;
+    else if (!state) g_load_reveal = false, g_black_load = g_settings.black_loads;
+    uint64_t dots = screen_at(0x54);
+    if (g_black_load && state && dots && !strcmp(g_game_version, "1.9.0") && VF(uint8_t, dots, 0x331))
+        VF(uint64_t, dots, 0x338) = 0;
+    if (state != 3) return;
+    bool soft = g_black_load && g_load_reveal;
+    if (!soft && strcmp(event_name(), "Demo025_0")) return;
     uint64_t layout = VF(uint64_t, black, 0x30);
     uint64_t fade = layout ? VF(uint64_t, layout, 0x68) : 0;
-    if (fade && VF(float, fade, 0x50)) VF(float, fade, 0x50) = 1e6f;
+    if (fade && VF(float, fade, 0x50)) VF(float, fade, 0x50) = soft ? LOAD_FADE_RATE : 1e6f;
 }
 
 void framepace_presented(uint64_t t, bool on_grid) {
     load_watch(t);
-    respawn_fade_skip();
+    load_fades();
     if (!framepace_on()) return;
     static uint64_t prev;
     static double smooth;
