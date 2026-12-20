@@ -38,6 +38,10 @@ _Evita_: tiempo de carga
 La parte de la espera total en la que el juego tapa el mundo, con su consejo o en negro.
 _Evita_: tiempo de carga
 
+**Spinner de carga**:
+Los tres puntos que el juego dibuja sobre el negro para decir que está cargando.
+_Evita_: puntitos, indicador, icono de carga
+
 **Continuar**:
 La carga que lleva de la pantalla de título a la partida guardada. Empieza cuando el jugador elige esa opción.
 _Evita_: arranque, carga inicial
