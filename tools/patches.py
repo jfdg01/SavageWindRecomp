@@ -1693,6 +1693,12 @@ def _link_life(gen, a):
             f'  /* {a:#x}: str w8, [x21] (Link\'s life: Accessibility) */')
 
 
+def _no_revive(gen, a):
+    assert _word(gen, a) == 0x2a0003e8, hex(_word(gen, a))
+    return ('{ extern int rt_no_revive(void); c->x[8] = rt_no_revive() ? 1u : (uint32_t)c->x[0]; }'
+            f'  /* {a:#x}: mov w8, w0 (kill: no revival) */')
+
+
 # Accessibility > Infinite stamina (runtime/assists.c rt_stamina): the stamina setter (1.9.0 0x7000cc7410; x0
 # PlayerInfo, s0 the new stamina, 1000 a wheel) stores it at +0xa4; with the option on a lower value isn't stored.
 
@@ -2406,6 +2412,7 @@ PATCHES = {
     'no_wear_hit': _no_wear_hit,
     'link_life_store': _link_life,
     'link_life_tick': _link_life,
+    'no_revive': _no_revive,
     'stamina_store': _stamina,
     'just_avoid_time_side_step': _just_avoid_time,
     'just_avoid_time_back_jump': _just_avoid_time,

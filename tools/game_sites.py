@@ -511,6 +511,8 @@ SITES = [
          '94000000/fc000000', 0),
     Site('link_life_tick', 'code', 'b90002a8 1e212000 1a9f07e0 14000000/fc000000 2a1f03fa 39715288 36080008/fff8001f '
          'bd42e660', 0),
+    Site('no_revive', 'code', 'd10243ff a9067bfd f9003bf5 a9084ff4 910183fd aa0003f3 2a1f03e0 94000000/fc000000 '
+         '2a0003e8 2a1f03e0 36000008/fff8001f', 8),
     # the stamina setter's store, PlayerInfo +0xa4 (tools/patches.py _stamina)
     Site('stamina_store', 'code', '1e204008 94000000/fc000000 bd00a668 f9400ff3 a940fbfd fc4207e8 d65f03c0', 2),
     # Perfect dodge window (tools/patches.py _just_avoid_time): PlayerSideStep and PlayerBackJump's enter_ copy their
@@ -938,6 +940,7 @@ OPTIONAL_GROUPS = [
     ('no_wear_store',),
     ('no_wear_hit', 'no_wear_ret'),
     ('link_life_store', 'link_life_tick'),
+    ('no_revive',),
     ('stamina_store',),
     ('just_avoid_time_side_step', 'just_avoid_time_back_jump'),  # (Perfect dodge window: without both, the setting does nothing)
     ('guard_just_enter', 'guard_just_calc', 'guard_just_window'),  # (Perfect guard window: without all three, the setting does nothing)
@@ -1294,6 +1297,7 @@ KNOWN = {
         'no_wear_ret': 0x70007b09f4,
         'link_life_store': 0x7000cc4e70,
         'link_life_tick': 0x7000cc4da4,
+        'no_revive': 0x7000cead44,
         'stamina_store': 0x7000cc7430,
         'just_avoid_time_side_step': 0x7000c90be0,
         'just_avoid_time_back_jump': 0x7000c63fec,

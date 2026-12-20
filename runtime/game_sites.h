@@ -101,6 +101,7 @@
     X(warp_to) \
     X(warp_state) \
     X(save_mgr)               /* the global holding the save manager */ \
+    X(no_revive) \
     X(pouch_page_count)       /* entries on an inventory page */ \
     X(pouch_page_item)        /* PouchItem * at a page and slot */ \
     X(pouch_item_type)        /* equipment category from an actor name */ \

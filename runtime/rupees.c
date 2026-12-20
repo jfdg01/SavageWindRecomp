@@ -42,6 +42,9 @@ static int32_t last_seen = -1;         // the count the thread last read (-1: no
 static int32_t want_hearts = -1;       // `hearts <3-30>`: heart containers to write (-1: none); under lock
 static int32_t want_hearts_tick = -1;  // live hearts update for game thread (Cpu *c in rt_item_tick)
 static int32_t want_life_tick = -1;    // (life <quarters>: Link's current life, for tests)
+enum { DEATH_NONE, DEATH_DIE, DEATH_KILL };
+static int32_t want_death;
+static bool kill_armed;
 static int32_t last_hearts = -1;       // heart containers last read (-1: not found yet)
 static int32_t live_cur_q = -1, live_max_q = -1;  // live quarter-hearts for show_health overlay
 static uint64_t vt_s32, hart_max_obj, hart_cur_obj;
@@ -225,14 +228,40 @@ static void cmd_life(int argc, char **argv, ControlReply *r) {
     control_field_int(r, "set", n);
 }
 
+static void link_death(int argc, ControlReply *r, int death) {
+    const char *name = death == DEATH_KILL ? "kill" : "die";
+    if (argc != 1) { control_fail(r, "Usage: %s", name); return; }
+    if (death == DEATH_KILL && !g_site.no_revive) { control_fail(r, "kill is not available in this game version"); return; }
+    if (!running || !kernel_heap_size() || framepace_title_ui() || __atomic_load_n(&live_cur_q, __ATOMIC_RELAXED) < 0) {
+        control_fail(r, "No world loaded");
+        return;
+    }
+    if (framepace_loading_ui() || framepace_menu_ui() || framepace_in_event()) {
+        control_fail(r, "%s: Link can't die during a loading screen, a menu or an event", name);
+        return;
+    }
+    if (__atomic_load_n(&live_cur_q, __ATOMIC_RELAXED) == 0 || __atomic_load_n(&want_death, __ATOMIC_RELAXED)) {
+        control_fail(r, "Link is already dead");
+        return;
+    }
+    __atomic_store_n(&want_death, death, __ATOMIC_RELAXED);
+    control_field_str(r, "death", name);
+}
+static void cmd_die(int argc, char **argv, ControlReply *r) { (void)argv; link_death(argc, r, DEATH_DIE); }
+static void cmd_kill(int argc, char **argv, ControlReply *r) { (void)argv; link_death(argc, r, DEATH_KILL); }
+
+int rt_no_revive(void) { return __atomic_exchange_n(&kill_armed, false, __ATOMIC_RELAXED); }
+
 // (runtime/control_game.c: developer mode only - it writes the game's memory)
 void rupees_control_init(void) {
     static const ControlCmd cmds[] = {
         {"rupees", "[<0-999999> | lock | unlock]", "Cheat: show, set or lock the rupee count", cmd_rupees, 0},
         {"hearts", "[<3-30>]", "Cheat: show or set the heart containers count", cmd_hearts, 0},
         {"life", "<quarter hearts>", "Set Link's current life, in quarter hearts (testing)", cmd_life, 0},
+        {"die", "", "Link dies the game's way: a fairy or Mipha's Grace revives him and is used up (kill: no revival)", cmd_die, 0},
+        {"kill", "", "Link dies with no revival: fairies and Mipha's Grace stay (die: the game's own death)", cmd_kill, 0},
     };
-    control_register(cmds, 3);
+    control_register(cmds, (int)(sizeof cmds / sizeof *cmds));
 }
 
 // Set the rupee wallet once from the UI (false if the game isn't running or count is out of range)
@@ -260,7 +289,16 @@ bool hearts_set(int32_t count) {
 // sets Link's live current life and PlayerInfo->max_hearts immediately so the in-game HUD reflects the cheat
 void rt_hearts_tick(Cpu *c) {
     uint64_t pinfo = g_site.player_info ? *(volatile uint64_t *)(uintptr_t)g_site.player_info : 0;
-    if (c && c->x[1] >= GUEST_LO && c->x[1] + 4 <= GUEST_HI && pinfo >= GUEST_LO && pinfo + 0xa4 <= GUEST_HI) {
+    bool life_ok = c && c->x[1] >= GUEST_LO && c->x[1] + 4 <= GUEST_HI;
+    if (life_ok && *(volatile int32_t *)(uintptr_t)c->x[1] > 0) __atomic_store_n(&kill_armed, false, __ATOMIC_RELAXED);
+    int32_t death = __atomic_load_n(&want_death, __ATOMIC_RELAXED);
+    if (death && life_ok) {
+        *(volatile int32_t *)(uintptr_t)c->x[1] = 0;
+        __atomic_store_n(&kill_armed, death == DEATH_KILL, __ATOMIC_RELAXED);
+        __atomic_store_n(&want_death, DEATH_NONE, __ATOMIC_RELAXED);
+        LOG("[cheats] %s: Link's life set to 0\n", death == DEATH_KILL ? "kill" : "die");
+    }
+    if (life_ok && pinfo >= GUEST_LO && pinfo + 0xa4 <= GUEST_HI) {
         int32_t cur = *(volatile int32_t *)(uintptr_t)c->x[1];
         int32_t max_h = (int32_t)lroundf(*(volatile float *)(uintptr_t)(pinfo + 0xa0));
         if (cur >= 0 && max_h >= HEARTS_MIN * 4 && max_h <= HEARTS_MAX * 4) {
@@ -332,6 +370,8 @@ RT_ON_RESET(rupees_reset) {
     vt_s32 = hart_max_obj = hart_cur_obj = 0;
     regen_last_ns = 0;
     want = last_seen = want_hearts = last_hearts = want_hearts_tick = -1;
+    __atomic_store_n(&want_death, DEATH_NONE, __ATOMIC_RELAXED);
+    __atomic_store_n(&kill_armed, false, __ATOMIC_RELAXED);
     __atomic_store_n(&live_cur_q, -1, __ATOMIC_RELAXED);
     __atomic_store_n(&live_max_q, -1, __ATOMIC_RELAXED);
 }

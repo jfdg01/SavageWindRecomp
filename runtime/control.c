@@ -302,9 +302,11 @@ static void execute(int argc, char **argv, bool console, ControlReply *r) {
     fn(argc, argv, r);
     running_for_console = false;
     // Options > Gameplay > Pause achievements when cheats are used (the settings are watched by achievements_watch.c)
-    static const char *const cheats[] = {"give", "take", "chest", "goto", "tp", "teleport", "fly", "time", "rupees", "bloodmoon"};
+    static const char *const cheats[] = {"give", "take", "chest", "goto", "tp", "teleport", "fly", "time", "rupees", "hearts",
+                                         "life", "bloodmoon", "die", "kill"};
+    bool bare = !strcmp(argv[0], "bloodmoon") || !strcmp(argv[0], "die") || !strcmp(argv[0], "kill");
     for (size_t i = 0; i < sizeof cheats / sizeof *cheats; i++)
-        if (!r->failed && !strcmp(argv[0], cheats[i]) && (argc > 1 ? strcmp(argv[1], "status") != 0 : !strcmp(argv[0], "bloodmoon")))
+        if (!r->failed && !strcmp(argv[0], cheats[i]) && (argc > 1 ? strcmp(argv[1], "status") != 0 : bare))
             ach_cheat_used();
 }
 static void reply_free(ControlReply *r) { free(r->data.s); free(r->lines.s); free(r->copy); free(r->error); }
