@@ -563,7 +563,8 @@ def record(args, exe, facts, out):
                           for n, png in enumerate(wanted['pngs'], 1)]
     with open(os.path.join(REFERENCE, 'reference.json'), 'w', encoding='utf-8') as f:
         json.dump(reference, f)
-    new = set().union(*(v['changed'] for boot_visits in visits for v in boot_visits)) - set(read_text(SAVE_DATA).splitlines())
+    new = travel_check.unlisted(set().union(*(v['changed'] for boot_visits in visits for v in boot_visits)),
+                                read_text(SAVE_DATA).splitlines())
     print('Referencia grabada en', REFERENCE)
     print('Datos de la partida fuera de {}:'.format(os.path.relpath(SAVE_DATA, ROOT)), *sorted(new) or ['ninguno'], sep='\n')
 

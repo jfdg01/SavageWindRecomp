@@ -1,3 +1,4 @@
+import fnmatch
 import glob
 import math
 import os
@@ -180,8 +181,13 @@ def changed(before, after, names):
     return {names.get(h) or hex(h) for h in before.keys() | after.keys() if before.get(h) != after.get(h)}
 
 
+def unlisted(names, patterns):
+    return {n for n in names if not any(fnmatch.fnmatchcase(n, p) for p in patterns)}
+
+
 def check_save(place, found, always, allowed):
-    extra, missing = sorted(found - allowed), sorted(set(always) - found)
+    families = [p for p in allowed if '*' in p]
+    extra, missing = sorted(unlisted(found, allowed)), sorted(unlisted(set(always) - found, families))
     if extra:
         raise Broken('la partida en {}: cambia {}'.format(place, ', '.join(extra)))
     if missing:

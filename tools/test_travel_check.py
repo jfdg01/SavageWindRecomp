@@ -103,6 +103,13 @@ class Save(unittest.TestCase):
         with self.assertRaisesRegex(tc.Broken, 'no cambia WM_Time'):
             tc.check_save('Rito', set(), ['WM_Time'], {'WM_Time'})
 
+    def test_check_save_ignores_a_family(self):
+        allowed = {'WM_Time', 'Animal_Rabbit_*'}
+        tc.check_save('Rito', {'WM_Time', 'Animal_Rabbit_1'}, ['WM_Time'], allowed)
+        tc.check_save('Rito', {'WM_Time'}, ['WM_Time', 'Animal_Rabbit_1'], allowed)
+        with self.assertRaisesRegex(tc.Broken, 'cambia Animal_Fox_1$'):
+            tc.check_save('Rito', {'WM_Time', 'Animal_Rabbit_1', 'Animal_Fox_1'}, ['WM_Time'], allowed)
+
     def test_no_save(self):
         with tempfile.TemporaryDirectory() as d, mock.patch.object(tc, 'SAVE_SECONDS', 0.1):
             with self.assertRaisesRegex(tc.Broken, 'no guarda'):

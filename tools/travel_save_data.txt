@@ -8,7 +8,7 @@ Location_Gerudo
 Location_Kakariko
 Location_Rito
 Location_WhiteZora
-MainField_Animal_RupeeRabbit_A_4226568064
+MainField_Animal_RupeeRabbit_A_*
 PlayReport_PlayTime
 PlayerSavePos
 PlayerSavePosAngleYDegree

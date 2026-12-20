@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+import contextlib
+import io
 import os
 import random
 import tempfile
@@ -144,12 +146,14 @@ class Travel(unittest.TestCase):
             png = os.path.join(run_dir, 'p.png')
             open(png, 'w').close()
             visit.append(
-                {'place': 'Rito', 'pos': [1, 2, 3], 'grids': [[[0, 0, 0]] * 2304], 'pngs': [png], 'changed': {'a'}, 'stick': [[1, 0]] * 4})
+                {'place': 'Rito', 'pos': [1, 2, 3], 'grids': [[[0, 0, 0]] * 2304], 'pngs': [png], 'changed': {'a', 'Conejo_1'}, 'stick': [[1, 0]] * 4})
             return [1]
         with tempfile.TemporaryDirectory() as d:
             exe, data, out = (os.path.join(d, n) for n in ('exe', 'data', 'o'))
             for path in (exe, data):
                 open(path, 'w').close()
+            with open(data, 'w') as f:
+                f.write('Conejo_*\n')
             with mock.patch.multiple(lm, boot=boot, executable=lambda p: p, prepare_save=lambda: 'sha', save_names=dict,
                                      recorder=lambda seen, names: seen, driver=lambda: 'x', REFERENCE=os.path.join(d, 'r'), SAVE_DATA=data):
                 command = [exe, '--record', '--boots', '2', '--out', out]
@@ -157,9 +161,11 @@ class Travel(unittest.TestCase):
                 with self.assertRaisesRegex(SystemExit, 'Parada'):
                     lm.main(command)
                 boots, stop = [], None
-                lm.main(command)
+                with contextlib.redirect_stdout(io.StringIO()) as printed:
+                    lm.main(command)
+                self.assertRegex(printed.getvalue(), r'Datos de la partida fuera de .*:\na\n$')
                 self.assertEqual(boots, ['referencia-2'])
-                self.assertEqual(lm.read_reference({})['always'], [['a']])
+                self.assertEqual(lm.read_reference({})['always'], [['Conejo_1', 'a']])
                 with open(exe, 'w') as f:
                     f.write('x')
                 with self.assertRaisesRegex(SystemExit, 'otra versión'):
