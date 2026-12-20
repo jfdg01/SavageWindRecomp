@@ -406,9 +406,23 @@ bool g_loading_black;
 
 uint64_t rt_load_sleep(uint64_t ticks) { return OPT_VAL(LOAD_FAST) >= 1 && ticks > 19200 ? 19200 : ticks; }
 static struct { char event[32], fade[8]; } g_marks;
+static struct { uint64_t since; int state; double in_ms; } g_fade_log;
 RT_ON_RESET(load_reveal_reset) {
     g_load_reveal = g_black_load = g_loading_black = false;
     memset(&g_marks, 0, sizeof g_marks);
+    memset(&g_fade_log, 0, sizeof g_fade_log);
+}
+
+static void log_load_fades(uint64_t t, int state) {
+    if (state == g_fade_log.state) return;
+    double ms = (t - g_fade_log.since) / 1e6;
+    if (g_fade_log.state == 1) g_fade_log.in_ms = ms;
+    if (g_fade_log.state == 3) {
+        LOG("[load] black fades in_ms=%.0f out_ms=%.0f\n", g_fade_log.in_ms, ms);
+        g_fade_log.in_ms = 0;
+    }
+    g_fade_log.since = t;
+    g_fade_log.state = state;
 }
 
 static void trace_span(char *last, size_t n, const char *kind, const char *now) {
@@ -428,7 +442,7 @@ static void trace_marks(int fade) {
     trace_span(g_marks.fade, sizeof g_marks.fade, "fade", fade >= 0 && fade < 4 ? fades[fade] : "other");
 }
 
-static void load_fades(void) {
+static void load_fades(uint64_t t) {
     uint64_t black = screen_at(0x4e);
     int state = black ? VF(uint8_t, black, 0xfe) : 0;
     trace_marks(state);
@@ -438,17 +452,19 @@ static void load_fades(void) {
     uint64_t dots = screen_at(0x54);
     if (g_black_load && state && dots && !strcmp(g_game_version, "1.9.0") && VF(uint8_t, dots, 0x331))
         VF(uint64_t, dots, 0x338) = 0;
+    uint64_t layout = state ? VF(uint64_t, black, 0x30) : 0;
+    uint64_t fade = layout ? VF(uint64_t, layout, state == 3 ? 0x68 : 0x60) : 0;
+    bool moving = fade && VF(float, fade, 0x50);
+    bool soft = g_black_load && (state == 1 || g_load_reveal), quick = !strcmp(event_name(), "Demo025_0");
+    log_load_fades(t, soft && moving && state != 2 ? state : 0);
     if (state != 3) return;
-    bool soft = g_black_load && g_load_reveal, quick = !strcmp(event_name(), "Demo025_0");
     if (!soft && !quick && !(OPT_VAL(LOAD_FAST) >= 3 && g_load_reveal)) return;
-    uint64_t layout = VF(uint64_t, black, 0x30);
-    uint64_t fade = layout ? VF(uint64_t, layout, 0x68) : 0;
-    if (fade && VF(float, fade, 0x50)) VF(float, fade, 0x50) = soft || !quick ? LOAD_FADE_RATE : 1e6f;
+    if (moving) VF(float, fade, 0x50) = soft || !quick ? LOAD_FADE_RATE : 1e6f;
 }
 
 void framepace_presented(uint64_t t, bool on_grid) {
     load_watch(t);
-    load_fades();
+    load_fades(t);
     if (!framepace_on()) return;
     static uint64_t prev;
     static double smooth;
