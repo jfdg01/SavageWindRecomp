@@ -8,7 +8,7 @@
 #include "prof.h"
 #include "rt.h"
 
-#define AFTER_NS 5000000000ull
+#define AFTER_NS 2000000000ull
 #define SLOW_FRAME_NS 33000000ull
 
 typedef struct { uint64_t t, frame; LoadCounters c; } Mark;

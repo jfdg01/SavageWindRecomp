@@ -10,11 +10,11 @@ from unittest import mock
 import load_measure as lm
 
 COST = '[load] cost total_ms={} before_ms=100.0 screen_ms=1.0 after_ms=0.0 disk_mb={} frames=10\n'
-AFTER = '[load] after seconds=5.00 slowest_frame_ms={} frames_over_33ms=2 pipeline_waits=0 pipeline_wait_ms=0.0\n'
+AFTER = '[load] after seconds={seconds} slowest_frame_ms={} frames_over_33ms=2 pipeline_waits=0 pipeline_wait_ms=0.0\n'
 
 
-def log(total, disk=50.0, slowest=40.0, loads=9, after=True):
-    return 'ruido\n' + ''.join('1.5 t1 ' + COST.format(total, disk) + (AFTER.format(slowest) if after else '')
+def log(total, disk=50.0, slowest=40.0, loads=9, after=True, seconds='2.00'):
+    return 'ruido\n' + ''.join('1.5 t1 ' + COST.format(total, disk) + (AFTER.format(slowest, seconds=seconds) if after else '')
                                for _ in range(loads))
 
 
@@ -53,7 +53,20 @@ class Verdict(unittest.TestCase):
     def test_warnings(self):
         self.assertEqual(self.judge(BASE, BASE)['warnings'], [])
         self.assertIn('MB', self.judge(BASE, BASE, disk=80.0)['warnings'][0])
-        self.assertIn('5 s', self.judge(BASE, BASE, slowest=90.0)['warnings'][0])
+        self.assertIn('los 2 s', self.judge(BASE, BASE, slowest=90.0)['warnings'][0])
+
+    def test_other_window(self):
+        with self.assertRaisesRegex(ValueError, 'A 2 s, B 5 s'):
+            self.judge(BASE, BASE, seconds='5.01')
+        self.assertEqual(self.judge(BASE, BASE, seconds='2.31')['verdict'], 'no se distingue')
+
+    def test_more_looks_widen_the_interval(self):
+        a, b = BASE, [t + 60 for t in BASE]
+        _, low, high = lm.difference(a, b)
+        _, low4, high4 = lm.difference(a, b, lm.alpha(5))
+        self.assertLess(low4, low)
+        self.assertGreater(high4, high)
+        self.assertEqual(lm.alpha(5), 0.0125)
 
     def test_other_save(self):
         with self.assertRaises(ValueError):
@@ -69,7 +82,7 @@ class Discards(unittest.TestCase):
     def test_failed_load(self):
         with self.assertRaisesRegex(lm.Broken, '8 cargas de 9'):
             lm.boot_rows(log(5000, loads=8))
-        with self.assertRaisesRegex(lm.Broken, '5 s'):
+        with self.assertRaisesRegex(lm.Broken, 'después de Continuar'):
             lm.boot_rows(log(5000, after=False))
 
     def test_slow_load_stays(self):
@@ -106,17 +119,33 @@ class Discards(unittest.TestCase):
 
 
 class Travel(unittest.TestCase):
-    def run_with(self, broken, *versions, error=lm.Broken):
+    def run_with(self, broken, *versions, error=lm.Broken, totals=None, checked=(), boots='2', mode='warm'):
         def boot(args, exe, mode, run_dir, visit, full):
             self.boots.append(os.path.basename(run_dir))
             if self.boots[-1] == broken:
                 raise error('la imagen en Rito')
-            return lm.boot_rows(log(5000))
-        self.boots = []
+            return lm.boot_rows(log((totals or {}).get(exe, 5000) + len(self.boots)))
+        self.boots, self.marked = [], []
         with tempfile.TemporaryDirectory() as d, mock.patch.multiple(
                 lm, boot=boot, executable=lambda p: p, prepare_save=lambda: 'sha', read_reference=lambda f: {},
-                save_names=dict, run_facts=lambda *a: []):
-            lm.main([*versions, '--boots', '2', '--mode', 'warm', '--out', os.path.join(d, 'o')])
+                save_names=dict, run_facts=lambda *a: [], checked=lambda exe: exe in checked,
+                mark_checked=lambda exe, run_dir: self.marked.append(exe)):
+            with contextlib.redirect_stdout(io.StringIO()):
+                lm.main([*versions, '--boots', boots, '--mode', mode, '--out', os.path.join(d, 'o')])
+
+    def test_checked_version_skips_its_trial(self):
+        self.run_with(None, 'a', 'b', checked={'a'})
+        self.assertEqual(self.boots[0], 'cache-B')
+        self.assertEqual(self.marked, ['b'])
+        self.run_with(None, 'a', checked={'a'})
+        self.assertEqual(self.boots, ['cache-A'])
+
+    def test_stops_at_the_first_verdict(self):
+        self.run_with(None, 'a', 'b', totals={'b': 6000}, boots='5', mode='both')
+        self.assertEqual(self.boots, ['cache-A', 'cache-B', 'warm-A-1', 'warm-B-1', 'warm-B-2', 'warm-A-2',
+                                      'cold-A-1', 'cold-B-1', 'cold-B-2', 'cold-A-2'])
+        self.run_with(None, 'a', 'b', boots='3')
+        self.assertEqual(len(self.boots), 2 + 6)
 
     def test_verdicts(self):
         with self.assertRaisesRegex(SystemExit, '^B rompe la imagen en Rito'):
@@ -240,6 +269,31 @@ class Facts(unittest.TestCase):
         self.assertEqual(facts['GPU y driver'], '[vk] GPU: Tarjeta')
         self.assertEqual(facts['Ajustes'], '`tools/load_measure.ini`, `frame_rate = 0`')
         self.assertEqual(facts['Partida'], '`sha`')
+
+
+    def test_checked_versions(self):
+        with tempfile.TemporaryDirectory() as d:
+            exe, lib, cache, run_dir = (os.path.join(d, n) for n in ('exe', 'swgame.so', 'cache', 'run'))
+            os.makedirs(os.path.join(cache, 'vk'))
+            os.makedirs(os.path.join(d, 'ref'))
+            os.makedirs(run_dir)
+            for path, text in ((exe, 'e'), (lib, 'g'), (os.path.join(cache, 'vk', 'p.bin'), 'c'),
+                               (os.path.join(d, 'ref', 'reference.json'), '{}'),
+                               (os.path.join(run_dir, 'log.txt'), '0.1 t1 [gamelib] {} (game version 1.9.0, 4 sites)\n'.format(lib))):
+                with open(path, 'w') as f:
+                    f.write(text)
+            with mock.patch.multiple(lm, CHECKED=os.path.join(d, 'loads', 'comprobados.json'), CACHE=cache,
+                                     REFERENCE=os.path.join(d, 'ref')):
+                self.assertFalse(lm.checked(exe))
+                lm.mark_checked(exe, run_dir)
+                self.assertTrue(lm.checked(exe))
+                with open(lib, 'w') as f:
+                    f.write('otro')
+                self.assertFalse(lm.checked(exe))
+                lm.mark_checked(exe, run_dir)
+                self.assertTrue(lm.checked(exe))
+                os.remove(os.path.join(cache, 'vk', 'p.bin'))
+                self.assertFalse(lm.checked(exe))
 
 
 if __name__ == '__main__':

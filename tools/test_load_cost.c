@@ -74,7 +74,7 @@ static void test_travel(void) {
     g_now.pc[PC_BUILD_WAITS] += 4, g_now.pc[PC_BUILD_WAIT_NS] += 6 * MS;
     run(PLAY, 6000, 10);
     assert(lines("after seconds") == 1 && value("after seconds", "slowest_frame_ms") == 50);
-    assert(!strstr(g_log, "seconds=4") && strstr(g_log, "seconds=5.00 "));
+    assert(!strstr(g_log, "seconds=1") && strstr(g_log, "seconds=2.00 "));
     assert(value("after seconds", "frames_over_33ms") == 1 && value("after seconds", "pipeline_waits") == 4);
 }
 
@@ -94,12 +94,12 @@ static void test_continue(void) {
 static void test_second_load(void) {
     fresh();
     run(SCREEN, 1000, 10);
-    run(PLAY, 2000, 10);
+    run(PLAY, 1000, 10);
     run(EVENT, 100, 10);
     run(SCREEN, 1000, 10);
     run(PLAY, 10, 10);
     assert(lines("cost") == 2 && lines("after seconds") == 1);
-    assert(strstr(g_log, "seconds=2.10 "));
+    assert(strstr(g_log, "seconds=1.10 "));
     run(PLAY, 5100, 10);
     assert(lines("after seconds") == 2);
 }

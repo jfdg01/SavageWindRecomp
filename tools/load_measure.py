@@ -40,6 +40,7 @@ SAVE_URL = 'https://github.com/Torphedo/BOTW-CompletedSaveFile/releases/download
 SAVE_ZIP_SHA256 = 'ea56c064c2674cc926e2273eca2f4ba3c1df143f4dba6af993444168ff25b020'
 SAVE_SLOT = '3'
 REFERENCE = os.path.join(ROOT, 'build', 'travel-reference')
+CHECKED = os.path.join(ROOT, 'build', 'loads', 'comprobados.json')
 SAVE_DATA = os.path.join(ROOT, 'tools', 'travel_save_data.txt')
 BOOTUP = os.path.join(GAME_FILES, 'romfs', 'Pack', 'Bootup.pack')
 SHOTS = 6
@@ -89,7 +90,7 @@ def boot_rows(text):
         raise Broken('una carga falla: el log tiene {} cargas de {}'.format(len(loads), len(LOADS)))
     for load, (place, lap) in zip(loads, LOADS):
         if 'post_seconds' not in load:
-            raise Broken('una carga falla: falta la línea de los 5 s después de {}'.format(place))
+            raise Broken('una carga falla: falta la línea de después de {}'.format(place))
         load.update(place=place, lap=lap)
     return loads
 
@@ -118,19 +119,19 @@ def check_machine(games, other_cpu):
         raise Discard('la CPU está ocupada con otra cosa: {:.0%} de todos los núcleos'.format(other_cpu))
 
 
-def t_over_normal(df):
-    z = statistics.NormalDist().inv_cdf(0.975)
+def t_over_normal(df, alpha=0.05):
+    z = statistics.NormalDist().inv_cdf(1 - alpha / 2)
     return 1 + (z * z + 1) / (4 * df) + (5 * z ** 4 + 16 * z * z + 3) / (96 * df * df)
 
 
-def difference(a, b):
+def difference(a, b, alpha=0.05):
     middle = statistics.fmean(b) - statistics.fmean(a)
     rng = random.Random(1)
     means = sorted(statistics.fmean(rng.choices(b, k=len(b))) - statistics.fmean(rng.choices(a, k=len(a)))
                    for _ in range(RESAMPLES))
     n = min(len(a), len(b))
-    widen = math.sqrt(n / (n - 1)) * t_over_normal(len(a) + len(b) - 2)
-    low, high = means[int(RESAMPLES * 0.025)], means[int(RESAMPLES * 0.975) - 1]
+    widen = math.sqrt(n / (n - 1)) * t_over_normal(len(a) + len(b) - 2, alpha)
+    low, high = means[int(RESAMPLES * alpha / 2)], means[int(RESAMPLES * (1 - alpha / 2)) - 1]
     return middle, middle + (low - middle) * widen, middle + (high - middle) * widen
 
 
@@ -146,14 +147,28 @@ def per_boot(rows, version, mode, key, keep):
     return [statistics.fmean(v) for v in boots.values()]
 
 
-def compare(rows, names, mode):
+def alpha(boots):
+    return 0.05 / max(1, boots - 1)
+
+
+def after_window(rows, names, mode):
+    seconds = {n: int(statistics.median(r['post_seconds'] for r in rows if r['version'] == n and r['mode'] == mode))
+               for n in names if any(r['version'] == n and r['mode'] == mode for r in rows)}
+    if len(set(seconds.values())) > 1:
+        raise ValueError('Las versiones miden ventanas de después distintas, y no las comparo: {}.'.format(
+            ', '.join('{} {} s'.format(n, s) for n, s in seconds.items())))
+    return next(iter(seconds.values()), 0)
+
+
+def compare(rows, names, mode, boots=2):
     saves = {r['save_sha256'] for r in rows}
     if len(saves) > 1:
         raise ValueError('Los resultados vienen de partidas distintas: {}'.format(', '.join(sorted(saves))))
+    window = after_window(rows, names, mode)
 
     def change(key, keep):
         a, b = (per_boot(rows, n, mode, key, keep) for n in names)
-        return None if min(len(a), len(b)) < 2 else (statistics.fmean(a), statistics.fmean(b)) + difference(a, b)
+        return None if min(len(a), len(b)) < 2 else (statistics.fmean(a), statistics.fmean(b)) + difference(a, b, alpha(boots))
 
     total = change('total_ms', lambda r: r['lap'] != 1)
     if not total:
@@ -169,20 +184,21 @@ def compare(rows, names, mode):
                       ('post_pipeline_wait_ms', 'la espera por pipelines, en ms')):
         a, b, middle, low, high = change(key, lambda r: True)
         if low > 0:
-            warnings.append('Empeoran los 5 s de después: {}, {:.1f} → {:.1f}.'.format(what, a, b))
+            warnings.append('Empeoran los {} s de después: {}, {:.1f} → {:.1f}.'.format(window, what, a, b))
     return {'verdict': verdict(total[3], total[4]), 'rows': table, 'warnings': warnings}
 
 
-def summary(rows, names, facts, discards):
+def summary(rows, names, facts, discards, boots=2):
     out = ['# Medida de carga: {} y {}'.format(*names), '']
     out += ['- {}: {}'.format(k, v) for k, v in facts]
     for mode in MODES:
         if not any(r['mode'] == mode for r in rows):
             continue
-        result = compare(rows, names, mode)
+        result = compare(rows, names, mode, boots)
         out += ['', '## En {}: {}'.format(MODES[mode], result['verdict']), '']
         if result['rows']:
-            out += ['| Espera total | {} (ms) | {} (ms) | Diferencia (ms) | Intervalo del 95 % |'.format(*names),
+            out += ['| Espera total | {} (ms) | {} (ms) | Diferencia (ms) | Intervalo del {:g} % |'.format(
+                *names, round(100 * (1 - alpha(boots)), 2)),
                     '|---|---|---|---|---|']
             out += ['| {} | {:.0f} | {:.0f} | {:+.0f} | {:+.0f} a {:+.0f} |'.format(*r) for r in result['rows']]
         if result['warnings']:
@@ -489,11 +505,50 @@ def boot_twice(args, exe, mode, run_dir, discards, visit=None, full=False):
     return None
 
 
-def boot_plan(names, modes, boots):
-    for mode in modes:
-        for i in range(1, boots + 1):
-            for name in names if i % 2 else names[::-1]:
-                yield mode, i, name
+def log_dir(run_dir):
+    return run_dir + '-repetido' if os.path.isdir(run_dir + '-repetido') else run_dir
+
+
+def loaded_gamelib(run_dir):
+    for line in read_log(run_dir).splitlines():
+        if '[gamelib] ' in line and ' (game version ' in line:
+            return line.split('[gamelib] ', 1)[1].split(' (game version ', 1)[0]
+    raise SystemExit('El log de {} no dice qué gamelib carga.'.format(run_dir))
+
+
+def version_key(exe, gamelib):
+    files = (exe, gamelib, os.path.join(REFERENCE, 'reference.json'), os.path.abspath(__file__), travel_check.__file__)
+    return hashlib.sha256(''.join(map(sha256, files)).encode()).hexdigest()
+
+
+def read_checked():
+    return json.loads(read_text(CHECKED)) if os.path.exists(CHECKED) else []
+
+
+def cache_files():
+    return sorted(os.path.relpath(os.path.join(d, n), CACHE) for d, _, names in os.walk(CACHE) for n in names)
+
+
+def checked(exe):
+    keys = {}
+    for entry in read_checked():
+        if not os.path.isfile(entry['gamelib']) or not all(os.path.isfile(os.path.join(CACHE, f)) for f in entry['cache']):
+            continue
+        if entry['gamelib'] not in keys:
+            keys[entry['gamelib']] = version_key(exe, entry['gamelib'])
+        if keys[entry['gamelib']] == entry['key']:
+            return True
+    return False
+
+
+def mark_checked(exe, run_dir):
+    gamelib = loaded_gamelib(run_dir)
+    key = version_key(exe, gamelib)
+    entries = [e for e in read_checked() if e['key'] != key] + [{'key': key, 'gamelib': gamelib, 'cache': cache_files()}]
+    os.makedirs(os.path.dirname(CHECKED), exist_ok=True)
+    with open(CHECKED + '.tmp', 'w', encoding='utf-8') as f:
+        json.dump(entries, f)
+    os.replace(CHECKED + '.tmp', CHECKED)
 
 
 def driver():
@@ -604,25 +659,43 @@ def measure(args, versions, names, save, reference, out):
             raise
     discards, rows = [], []
     for name in names:
+        if args.b and checked(versions[name]):
+            print('La versión {} ya pasó la prueba de viaje: la salto.'.format(name), flush=True)
+            continue
         print('Prueba de viaje y caché de shaders con', name, flush=True)
-        if not judged(name, 'warm', os.path.join(out, 'cache-' + name), discards, full, True):
+        trial = os.path.join(out, 'cache-' + name)
+        if not judged(name, 'warm', trial, discards, full, True):
             raise SystemExit('La versión {} no acaba el recorrido.'.format(name))
+        mark_checked(versions[name], log_dir(trial))
     if not args.b:
         print('La prueba de viaje pasa.\n' + out)
         return
-    for mode, i, name in boot_plan(names, MODES if args.mode == 'both' else [args.mode], args.boots):
-        run_dir = os.path.join(out, '{}-{}-{}'.format(mode, name, i))
-        loads = judged(name, mode, run_dir, discards, cheap) or []
-        rows += [dict(version=name, mode=mode, boot=i, save_sha256=save, **load) for load in loads]
-        print(mode, name, i, *('{:.0f}'.format(load['total_ms']) for load in loads), flush=True)
-        if rows:
-            with open(os.path.join(out, 'loads.csv'), 'w', newline='', encoding='utf-8') as f:
-                w = csv.DictWriter(f, list(rows[0]))
-                w.writeheader()
-                w.writerows(rows)
-    facts = run_facts({name: (exe, os.path.join(out, 'cache-' + name)) for name, exe in versions.items()}, args.set, save)
-    facts.append(('Arranques', '{} por versión'.format(args.boots)))
-    text = summary(rows, names, facts, discards)
+    modes, done = list(MODES) if args.mode == 'both' else [args.mode], {}
+    for mode in modes:
+        for i in range(1, args.boots + 1):
+            for name in names if i % 2 else names[::-1]:
+                run_dir = os.path.join(out, '{}-{}-{}'.format(mode, name, i))
+                loads = judged(name, mode, run_dir, discards, cheap) or []
+                rows += [dict(version=name, mode=mode, boot=i, save_sha256=save, **load) for load in loads]
+                print(mode, name, i, *('{:.0f}'.format(load['total_ms']) for load in loads), flush=True)
+                if rows:
+                    with open(os.path.join(out, 'loads.csv'), 'w', newline='', encoding='utf-8') as f:
+                        w = csv.DictWriter(f, list(rows[0]))
+                        w.writeheader()
+                        w.writerows(rows)
+            done[mode] = i
+            try:
+                now = compare(rows, names, mode, args.boots)['verdict']
+            except ValueError as e:
+                raise SystemExit(str(e))
+            if now in ('mejor', 'peor'):
+                print('En {}: {} tras {} arranques por versión.'.format(MODES[mode], now, i), flush=True)
+                break
+    facts = run_facts({name: (exe, log_dir(os.path.join(out, '{}-{}-1'.format(modes[0], name))))
+                       for name, exe in versions.items()}, args.set, save)
+    facts.append(('Arranques', '{} por versión, de {} como tope'.format(
+        ', '.join('{} en {}'.format(done[m], MODES[m]) for m in done), args.boots)))
+    text = summary(rows, names, facts, discards, args.boots)
     with open(os.path.join(out, 'summary.md'), 'w', encoding='utf-8') as f:
         f.write(text)
     print('\n' + text + '\n' + out)
@@ -642,7 +715,8 @@ def main(argv=None):
     ap.add_argument('--visible', action='store_true', help='la prueba de viaje corre con la ventana a la vista')
     ap.add_argument('--mode', choices=('both', 'warm', 'cold'), default='both',
                     help='con los archivos del juego en memoria (warm), fuera de ella (cold) o los dos')
-    ap.add_argument('--boots', type=int, default=5, help='arranques por versión y modo')
+    ap.add_argument('--boots', type=int, default=5,
+                    help='el tope de arranques por versión y modo: la medida para en el primer veredicto')
     ap.add_argument('--set', type=setting, action='append', default=[], metavar='AJUSTE=VALOR',
                     help='cambia un ajuste del ini de medida en las dos versiones')
     ap.add_argument('--port', type=swctl.port_number, default=7790)
