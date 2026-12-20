@@ -31,6 +31,8 @@ ROLES = {'file read': 'lee disco', 'yaz0': 'descomprime Yaz0', 'astc decode': 'd
          'nvnQueuePresentTexture': 'presenta', 'present pace': 'presenta', 'backend_execute': 'ejecuta comandos',
          'record packets': 'graba comandos'}
 CHAIN_ROLES = ('presenta', 'lee disco')
+PRESENTS = 'presenta'
+MARKS = ('event ', 'fade ')
 LAST_LINKS = 8
 SHOWN_SHARE = 0.02
 CHANGES = 15
@@ -45,6 +47,23 @@ def phases(cap):
     control = next((t for t, v in marks if v == CONTROL and t > screen), cap.duration_ms)
     return [('antes de la pantalla', ask, screen), ('pantalla de carga', screen, control),
             ('después', control, cap.duration_ms)]
+
+
+def marks(cap):
+    out = []
+    for name, vals in cap.counters.items():
+        if not name.startswith(MARKS):
+            continue
+        begin = 0.0
+        for t, v in sorted(vals):
+            if v:
+                begin = t
+            elif begin is not None:
+                out.append((name, begin, t))
+                begin = None
+        if begin is not None:
+            out.append((name, begin, cap.duration_ms))
+    return sorted(out, key=lambda m: (m[1], m[0]))
 
 
 class Zones:
@@ -250,7 +269,34 @@ def analyse(folder):
             'name': name, 'ms': end - start, 'threads': {k: dict(v) for k, v in threads.items()},
             'parallel': parallel, 'gpu_busy': sum(max(0.0, min(b, end) - max(a, start)) for a, b in busy),
             'cpu_idle': len(idle) * step, 'gpu_busy_cpu_idle': sum(step for t in idle if inside(busy, t))})
+    result['critical'] = critical(cap, wakes, running, names, zones_of, samples, step, busy)
     return result
+
+
+def critical(cap, wakes, running, names, zones_of, samples, step, busy):
+    found = phases(cap)
+    ti = next((ti for ti, (r, _) in names.items() if r == PRESENTS and ti in wakes.guests), None)
+    if len(found) < 3 or ti is None or not wakes.known:
+        return None
+    start, end = found[0][1], found[1][2]
+    i = bisect.bisect_left(running[ti], end) - 1
+    if i < 0 or running[ti][i] < start:
+        return None
+    links = chain(wakes, ti, start, running[ti][i])
+
+    def totals(a, b):
+        clipped = [(t, w, max(x, a), min(y, b)) for t, w, x, y in links if y > a and x < b]
+        return {(names[t], k, c): v for (t, k, c), v in chain_totals(clipped, zones_of).items()}
+
+    spans = []
+    for name, a, b in marks(cap):
+        a, b = max(a, start), min(b, end)
+        if b > a:
+            spans.append({'name': name, 'at': a - start, 'ms': b - a, 'totals': totals(a, b),
+                          'others': sum(step for t, th, k in samples if a <= t < b and th != ti and k[0] == WORK),
+                          'gpu': sum(max(0.0, min(y, b) - max(x, a)) for x, y in busy)})
+    return {'from': names[ti], 'ms': end - start, 'idle_ms': end - running[ti][i], 'links': len(links),
+            'totals': totals(start, end), 'spans': spans}
 
 
 def inside(intervals, t):
@@ -315,7 +361,33 @@ def report(res):
                    'casi parados, fuera de la tabla.'.format(unexplained[WORK], unexplained[WAIT], rest))
         for c in p['chains']:
             out += chain_report(c, p['ms'])
+    if res.get('critical'):
+        out += critical_report(res['critical'])
     return '\n'.join(out) + '\n'
+
+
+def split(totals):
+    return [sum(v for (_, k, _), v in totals.items() if k == what) for what in (WORK, WAIT)]
+
+
+def critical_report(c):
+    label = '{0[0]} [{0[1]}]'.format
+    work, wait = split(c['totals'])
+    out = ['', '## Camino crítico: {:.0f} ms, del aviso de carga al control de Link'.format(c['ms']),
+           'La cadena de despertares de {}, hacia atrás desde su último trabajo, {:.1f} ms antes del control '
+           '({} eslabones). Trabajo {:.0f}, espera {:.0f}.'.format(label(c['from']), c['idle_ms'], c['links'], work, wait)]
+    shown = sorted(((v, key) for key, v in c['totals'].items() if v >= SHOWN_SHARE * c['ms']), reverse=True)
+    out += ['    {} · {} {}: {:.0f}'.format(label(who), k, cause, v) for v, (who, k, cause) in shown]
+    if c['spans']:
+        out.append('Eventos y fundidos (desde el aviso, ms): en el camino, trabajo y espera; fuera del camino, '
+                   'el trabajo de los hilos que no presentan (ms-hilo) y la GPU ocupada.')
+    for s in c['spans']:
+        w, x = split(s['totals'])
+        out.append('    {} · {:.0f}–{:.0f} ({:.0f}) · camino: trabajo {:.0f}, espera {:.0f} · otros hilos {:.0f} · GPU {:.0f}'.format(
+            s['name'], s['at'], s['at'] + s['ms'], s['ms'], w, x, s['others'], s['gpu']))
+        top = sorted(((v, key) for key, v in s['totals'].items() if v >= SHOWN_SHARE * s['ms']), reverse=True)[:3]
+        out += ['        {} · {} {}: {:.0f}'.format(label(who), k, cause, v) for v, (who, k, cause) in top]
+    return out
 
 
 def totals(res):

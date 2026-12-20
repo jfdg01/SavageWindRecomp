@@ -47,6 +47,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../benchopt.h"
 #include "../game_sites.h"
 #include "../hle.h"
 #include "../kernel.h"
@@ -54,6 +55,7 @@
 #include "../settings.h"
 #include "../framepace.h"
 #include "../load_cost.h"
+#include "../prof.h"
 #include "../ui_layout.h"
 #include "../gamelib.h"
 #include "../window_size.h"
@@ -276,6 +278,7 @@ int framepace_target(void) {
     if (event > 0 && (fps == 0 || fps > event) && in_event()) fps = event;
     if (in_event() && event_at_30() && (fps == 0 || fps > 30)) fps = 30;
     if (g_cap30 && (fps == 0 || fps > 30)) fps = 30;
+    if (OPT_VAL(LOAD_FAST) >= 1 && framepace_loading_black()) fps = 0;
     return fps;
 }
 
@@ -399,22 +402,48 @@ static float menu_speed_mult(void) {
 }
 
 static bool g_load_reveal;
-RT_ON_RESET(load_reveal_reset) { g_load_reveal = g_black_load = false; }
+bool g_loading_black;
+
+uint64_t rt_load_sleep(uint64_t ticks) { return OPT_VAL(LOAD_FAST) >= 1 && ticks > 19200 ? 19200 : ticks; }
+static struct { char event[32], fade[8]; } g_marks;
+RT_ON_RESET(load_reveal_reset) {
+    g_load_reveal = g_black_load = g_loading_black = false;
+    memset(&g_marks, 0, sizeof g_marks);
+}
+
+static void trace_span(char *last, size_t n, const char *kind, const char *now) {
+    if (!strcmp(last, now)) return;
+    if (prof_enabled()) {
+        char name[48];
+        uint64_t t = prof_ticks();
+        if (*last) snprintf(name, sizeof name, "%s %s", kind, last), prof_put(PROF_COUNTER, prof_site_dyn(name), t, 0, 0);
+        if (*now) snprintf(name, sizeof name, "%s %s", kind, now), prof_put(PROF_COUNTER, prof_site_dyn(name), t, 1, 0);
+    }
+    snprintf(last, n, "%s", now);
+}
+
+static void trace_marks(int fade) {
+    static const char *const fades[] = {"", "in", "black", "out"};
+    trace_span(g_marks.event, sizeof g_marks.event, "event", event_name());
+    trace_span(g_marks.fade, sizeof g_marks.fade, "fade", fade >= 0 && fade < 4 ? fades[fade] : "other");
+}
 
 static void load_fades(void) {
     uint64_t black = screen_at(0x4e);
     int state = black ? VF(uint8_t, black, 0xfe) : 0;
+    trace_marks(state);
+    g_loading_black = framepace_loading_black();
     if (framepace_loading_ui()) g_load_reveal = true;
     else if (!state) g_load_reveal = false, g_black_load = g_settings.black_loads;
     uint64_t dots = screen_at(0x54);
     if (g_black_load && state && dots && !strcmp(g_game_version, "1.9.0") && VF(uint8_t, dots, 0x331))
         VF(uint64_t, dots, 0x338) = 0;
     if (state != 3) return;
-    bool soft = g_black_load && g_load_reveal;
-    if (!soft && strcmp(event_name(), "Demo025_0")) return;
+    bool soft = g_black_load && g_load_reveal, quick = !strcmp(event_name(), "Demo025_0");
+    if (!soft && !quick && !(OPT_VAL(LOAD_FAST) >= 3 && g_load_reveal)) return;
     uint64_t layout = VF(uint64_t, black, 0x30);
     uint64_t fade = layout ? VF(uint64_t, layout, 0x68) : 0;
-    if (fade && VF(float, fade, 0x50)) VF(float, fade, 0x50) = soft ? LOAD_FADE_RATE : 1e6f;
+    if (fade && VF(float, fade, 0x50)) VF(float, fade, 0x50) = soft || !quick ? LOAD_FADE_RATE : 1e6f;
 }
 
 void framepace_presented(uint64_t t, bool on_grid) {

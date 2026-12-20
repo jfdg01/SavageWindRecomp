@@ -84,6 +84,33 @@ class Analysis(unittest.TestCase):
         self.assertEqual(res['phases'][2]['threads'][('presenta', 'hilo-1')][('espera', la.TIMEOUT)], 1)
         self.assertIn('el final: hilo-1 5.00 ← hilo-2 4.00 ← hilo-2 lo despierta vsync 10.00', la.report(res))
 
+    def test_critical_path_goes_from_the_ask_to_control_through_the_marks(self):
+        sites = {**SITES, 7: 'present pace', 8: 'kernel wait (handles)', 9: 'event Demo005_1', 10: 'fade in'}
+        ms = lambda v: int(v * TPM)
+        zone = lambda th, a, b, site: (th, ms(a), ms(b), 0, site, swprof.ZONE)
+        wake = lambda th, t, number: (th, ms(t), 0, number, 0, swprof.WAKE)
+        count = lambda t, site, v: (0, ms(t), v, 0, site, swprof.COUNTER)
+        recs = [count(t, 1, v) for t, v in ((0, 1), (10, 2), (30, 3))]
+        recs += [count(1, 9, 0), count(2, 9, 1), count(12, 9, 0), count(22, 10, 1), count(24, 10, 0)]
+        recs += [zone(0, 0, 8, 7), zone(0, 12, 25, 4), wake(1, 24, 1), zone(1, 5, 20, 8), wake(2, 20, 2),
+                 zone(1, 21, 22, 2)]
+        for t in range(40):
+            for th in (0, 1):
+                recs += [(th, ms(t), 100 + th, 0, 0, swprof.SAMPLE | (1 << 8)), (th, GAME, 0, 0, 0, swprof.STACK)]
+        folder = os.path.join(self.dir.name, 'k')
+        os.makedirs(folder)
+        with open(os.path.join(folder, la.CAPTURE), 'wb') as f:
+            f.write(build(sites, [guest(1), guest(2), 'vsync'], recs, [(GAME, 0x1000, 0, swprof.MOD_GAME, 'game')]))
+        res = la.analyse(folder)
+        c = res['critical']
+        self.assertEqual((c['from'], round(c['ms']), round(c['idle_ms'])), (('presenta', 'hilo-1'), 30, 1))
+        self.assertEqual([round(v) for v in la.split(c['totals'])], [12, 17])
+        self.assertEqual([(s['name'], round(s['at']), round(s['ms']), [round(v) for v in la.split(s['totals'])],
+                           round(s['others'])) for s in c['spans']],
+                         [('event Demo005_1', 0, 1, [1, 0], 1), ('event Demo005_1', 2, 10, [3, 7], 3),
+                          ('fade in', 22, 2, [2, 0], 2)])
+        self.assertIn('event Demo005_1 · 2–12 (10) · camino: trabajo 3, espera 7', la.report(res))
+
     def test_runtime_waits_have_a_cause(self):
         sites = {1: 'load phase', 2: 'queue idle', 3: 'recorder idle', 4: 'present idle', 5: 'nvnSyncWait',
                  6: 'queue wait'}

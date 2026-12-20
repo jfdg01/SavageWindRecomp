@@ -6,6 +6,7 @@
 #include <unistd.h>
 
 #include "codemods.h"
+#include "framepace.h"
 #include "benchopt.h"
 #include "hle.h"
 #include "kernel.h"
@@ -216,7 +217,7 @@ static void core_wake(Core *k, bool all) {
 }
 
 static void core_acquire(KThread *t) {
-    if (!t || !cores_on() || t->core_held >= 0 || t->off_cores) return;
+    if (!t || !cores_on() || t->core_held >= 0 || t->off_cores || (OPT_VAL(LOAD_FAST) >= 4 && g_loading_black)) return;
     static int one_core = -1;  // (debug) SAVAGEWIND_ONE_CORE=1: every thread on core 0, one guest thread at a time
     if (one_core < 0) one_core = getenv("SAVAGEWIND_ONE_CORE") != NULL;
     int idx = one_core ? 0 : t->core & 3;
@@ -1281,6 +1282,7 @@ static void svc_impl(Cpu *c, uint32_t imm, uint64_t pc) {
             LOG("[kernel] SetThreadCoreMask %x: ideal %d mask %llx (prio %d)\n", ((KThread *)o)->handle, ideal,
                 (unsigned long long)mask, ((KThread *)o)->prio);
         if (core < 0 && mask && !(mask & (mask - 1))) core = __builtin_ctzll(mask);  // pinned to one core
+        if (core == 2 && OPT_VAL(LOAD_FAST) >= 2 && g_loading_black) core = 3;
         if (core >= 0) core_move((KThread *)o, core);
         x[0] = R_OK;
         break;

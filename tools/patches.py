@@ -968,6 +968,21 @@ def _travel_sound_wait(gen, a):
     return ';'
 
 
+def _load_poll_sleep(gen, a):
+    assert _word(gen, a) == 0xaa1603e0, hex(_word(gen, a))
+    return '{ extern uint64_t rt_load_sleep(uint64_t); c->x[0] = rt_load_sleep(c->x[22]); }'
+
+
+def _load_step_sleep(gen, a):
+    assert _word(gen, a) == 0xaa1403e0, hex(_word(gen, a))
+    return '{ extern uint64_t rt_load_sleep(uint64_t); c->x[0] = rt_load_sleep(c->x[20]); }'
+
+
+def _load_prep_sleep(gen, a):
+    assert _word(gen, a) == 0x8b48fd20, hex(_word(gen, a))
+    return '{ extern uint64_t rt_load_sleep(uint64_t); c->x[0] = rt_load_sleep(c->x[9] + (c->x[8] >> 63)); }'
+
+
 def _water_colours(frame, job):
     return lambda gen, a: _replace_gate(gen, a, _sub_sp(frame), f'rt_water_colours_{job}', f'c->sp -= {frame:#x};')
 
@@ -2331,6 +2346,9 @@ PATCHES = {
     'snd_frame_floor': _snd_frame_floor,
     'travel_black': _travel_black,
     'travel_sound_wait': _travel_sound_wait,
+    'load_poll_sleep': _load_poll_sleep,
+    'load_step_sleep': _load_step_sleep,
+    'load_prep_sleep': _load_prep_sleep,
     'water_colours_small': _water_colours(0x90, 'small'),
     'water_colours_float': _water_colours(0xa0, 'float'),
     'persp_matrix': _persp_matrix,
