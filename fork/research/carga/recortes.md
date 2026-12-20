@@ -4,6 +4,7 @@
 - **El recorte más grande son los sueños de carga del juego**, que duran como mucho 1 ms, junto al negro sin tope de fps. En una traza bajan el viaje de 4.5 s a 2.8 s.
 - **Mandar al core3 los hilos que el juego pone en el core2 durante el negro** quita otros ~300 ms. El core3 no tiene ningún hilo del juego esperando en una carga.
 - **El negro sin fichas de núcleo, la versión 4, baja el viaje a ~2.0 s en una traza**, y corre sobre heaps que el juego no protege: es solo para probar. Su riesgo vive en negro-sin-fichas (#56).
+- **`black_no_draw`, encendida por defecto, quita del negro los dibujos del mundo viejo**, y deja los consejos. Cada carga baja unos 160 ms, con la versión 3: [El negro sin dibujos](#el-negro-sin-dibujos).
 - **El fundido del negro al juego dura ~1 s en el juego, y 200 ms con la versión 3.** No cuenta en la espera total, porque Link ya tiene el control.
 
 ## Las versiones
@@ -48,9 +49,23 @@ Los tramos de la traza de la versión 2, en ms desde el aviso de carga:
 
 Los ~430 ms que gana la versión 4 son esperas de núcleo entre los hilos de los cores 0, 1 y 2.
 
+## El negro sin dibujos
+
+`black_no_draw` salta en el negro los dibujos con profundidad, el mundo viejo. La interfaz 2D de los consejos dibuja sin profundidad, y se queda. A es el commit `d1336ae` con la opción apagada, y B con la opción encendida. Tres recorridos medidos en caliente por versión, en `build/loads/negro-v2` (#57).
+
+| Espera total (ms) | A | B | Diferencia | Intervalo del 95 % |
+|---|---|---|---|---|
+| Continuar | 2344 | 2172 | -172 | -205 a -139 |
+| Primera vuelta | 2579 | 2430 | -149 | -188 a -110 |
+| Segunda vuelta | 2566 | 2409 | -157 | -193 a -126 |
+
+- La prueba de viaje pasa con B.
+- **B actúa**: su log dice `loading black: N draws skipped` en las 9 cargas de cada recorrido, con unos 160 000 dibujos por negro.
+- En una traza del viaje a Rito, la espera a la GPU baja de 216 a 130 ms, y la cola de comandos deja de frenar.
+
 ## Ideas descartadas
 
-- **Subir el tope del negro a 2000 fps**: el viaje sube a 2857 ms. Más frames ocupan los núcleos que la carga necesita. 180 fps también es peor: 2516 ms. El negro de las versiones 1 a 4 va sin tope de juego, con el techo de 360 fps.
+- **Subir el tope del negro a 2000 fps**: el viaje sube a 2857 ms. Más frames ocupan los núcleos que la carga necesita. 180 fps también es peor: 2516 ms. El negro de las versiones 1 a 4 va sin tope de juego, con el techo de 360 fps. Con `black_no_draw`, un techo de 2000 fps en el negro también es peor: +307 ms en la segunda vuelta (intervalo de +266 a +337), en `build/loads/negro-2000`. Sin los dibujos, un frame todavía ocupa núcleos, y la causa exacta está sin trazar.
 - **Correr los hilos de carga sin ficha, sin quitar las fichas al resto**: 2446 ms, lo mismo que el core3.
 
 ## Lo que quedó sin medir
