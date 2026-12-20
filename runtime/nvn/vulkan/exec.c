@@ -8312,7 +8312,7 @@ static void draw(CmdRec *r, bool indexed) {
     // has nothing left to do (a vertex shader writing storage buffers or images would be the one difference).
     if (st.rasterizer_discard) { stat_discarded++; return; }
     static uint64_t black_skipped;
-    if (OPT_VAL(BLACK_NO_DRAW) && g_loading_black && !draw_must_happen() && !one_shot_target()) {
+    if (OPT_VAL(BLACK_NO_DRAW) && g_loading_black && st.rt.depth && !draw_must_happen() && !one_shot_target()) {
         uint64_t now = renderer_present_count();
         for (int i = 0; i < st.rt.ncolor && i < 8; i++) {
             TexBackend *b = st.rt.color[i] ? st.rt.color[i]->backend : NULL;
