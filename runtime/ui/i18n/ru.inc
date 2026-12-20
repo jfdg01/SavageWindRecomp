@@ -1821,6 +1821,8 @@ T("Xbox menu confirm/back", "Подтверждение/назад как на X
 T("Use the bottom button (Xbox A) to confirm and the right button (Xbox B) to go back in Savage Wind menus without swapping in-game controls.", "Использовать нижнюю кнопку (Xbox A) для подтверждения и правую (Xbox B) для возврата в меню Savage Wind без замены кнопок в игре.")
 T("Quick replacement from chests", "Быстрая замена из сундуков")
 T("Choose equipment to drop when its inventory is full after opening a chest, then receive the new item. Requires game version 1.9.0.", "Выберите снаряжение для сброса, если инвентарь полон после открытия сундука, а затем получите новый предмет. Требуется версия игры 1.9.0.")
+T("Black loading screens", "Чёрные экраны загрузки")
+T("Loads fade to black instead of showing the screen with tips.", "При загрузке экран затемняется до чёрного, а подсказки не показываются.")
 T("Skip fast travel animation", "Пропускать анимацию перемещения")
 T("Fast travel starts loading at once, and Link is ready to move as soon as he arrives.", "Загрузка при быстром перемещении начинается сразу, и Линк может двигаться, как только прибудет.")
 T("No enemy health regeneration", "Враги не восстанавливают здоровье")

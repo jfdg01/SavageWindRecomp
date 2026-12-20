@@ -44,7 +44,9 @@ static _Thread_local uint64_t mirror_level;     // (the pane whose children are 
 static _Thread_local uint64_t mirror_entry;     // (the marker ui_mirror_marker is drawing: the gate's re-entry for it)
 static _Thread_local bool mirror_inside;
 static _Thread_local uint64_t korok_legend_root;
+static _Thread_local bool in_load_fade;
 RT_ON_RESET(ui_layout_reset) {
+    in_load_fade = false;
     korok_legend_root = 0;
     pane_draw_depth = 0; layout_kind = UI_LAYOUT_NONE; layout_screen = 0; layout_is_minimap = false; layout_bubbles = false;
     in_screen_pane = false; wheel_x = 0; in_wheel = false;
@@ -57,6 +59,9 @@ static bool screen_is_named(uint64_t screen, const char *want) {
     return ui_range(name, 32) && !strcmp((const char *)(uintptr_t)name, want);
 }
 
+bool g_black_load;
+float rt_load_black_rate(void) { return g_black_load ? LOAD_FADE_RATE : 1e6f; }
+
 static bool any_hud_hidden(void) {
     return g_settings.hud_hide_hearts || g_settings.hud_hide_stamina || g_settings.hud_hide_abilities ||
            g_settings.hud_hide_minimap || g_settings.hud_hide_sensors || g_settings.hud_hide_enemy_bars ||
@@ -65,6 +70,11 @@ static bool any_hud_hidden(void) {
 
 static bool ui_pane_is(const char *name, const char *exact) {
     return !strncmp(name, exact, 24) && strlen(exact) < 24;
+}
+
+static bool load_pane_hidden(const char *name) {
+    return ui_pane_is(name, "P_Capture_00") || ui_pane_is(name, "N_LogoInOut_01") ||
+           ui_pane_is(name, "N_LogoInOut_02") || ui_pane_is(name, "N_LogoInOut_03");
 }
 
 static bool hud_pane_hidden(const char *name) {
@@ -331,6 +341,7 @@ bool rt_ui_layout_pane_draw(Cpu *c, void (*native)(Cpu *)) {
     return false;
 #else
     uint64_t pane = c->x[0];
+    if (in_load_fade && ui_range(pane, 0xf8) && load_pane_hidden((const char *)(uintptr_t)(pane + 0xb8))) return true;
     if (g_settings.mirrored_world) ui_mirror_rotate_note(pane);
     // (a speech bubble's pane: its offset off the speaker's point, which the renderer keeps out of Wide view's widening, #1479)
     if (layout_bubbles && ui_range(pane, 0xf8) && ui_range(c->x[2], 0xb8)) {
@@ -582,13 +593,16 @@ void rt_ui_layout_draw(Cpu *c, void (*native)(Cpu *)) {
     // without a layout kind; Hide HUD elements only took the mark under the hearts, #1606)
     bool emblem = g_settings.hud_hide_master_mode && !strcmp(g_game_version, "1.9.0") &&
                   screen_is_named(c->x[0], "MainHardMode_00");
+    bool outer_fade = in_load_fade;
+    in_load_fade = g_black_load && screen_is_named(c->x[0], "Fade");
+    bool load_status = g_black_load && screen_is_named(c->x[0], "FadeStatus_00");
     uint64_t commands = ui_layout_begin(c);
     ui_korok_map_legend(c);
-    if (!hud_screen_hidden() && !emblem) GUEST_CALL(native, c);
+    if (!hud_screen_hidden() && !emblem && !load_status) GUEST_CALL(native, c);
     ui_layout_end(c, commands);
     layout_kind = outer; layout_screen = outer_screen; layout_is_minimap = outer_minimap; layout_bubbles = outer_bubbles;
     layout_scope = outer_scope; layout_mirror = outer_mirror; mirror_entry = outer_entry; mirror_inside = outer_inside;
-    mirror_level = outer_level;
+    mirror_level = outer_level; in_load_fade = outer_fade;
 }
 
 // The layout draw thunk is also the quick replacement's (runtime/quick_replace.c rt_quick_replace_ui_draw, the same

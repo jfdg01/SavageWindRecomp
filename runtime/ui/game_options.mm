@@ -1417,6 +1417,11 @@ void build_items(void) {
                        [](const Item &) { return (int)g_settings.quick_drop; },
                        [](const Item &, int x) { g_settings.quick_drop = x; }, 0));
 
+    v.push_back(toggle(P_GAMEPLAY, "Black loading screens",
+                       "Loads fade to black instead of showing the screen with tips.",
+                       [](const Item &) { return (int)g_settings.black_loads; },
+                       [](const Item &, int x) { g_settings.black_loads = x; }, 0));
+
     v.push_back(toggle(P_GAMEPLAY, "Skip fast travel animation",
                        "Fast travel starts loading at once, and Link is ready to move as soon as he arrives.",
                        [](const Item &) { return (int)g_settings.skip_travel_anim; },
@@ -2613,7 +2618,7 @@ void quit_poll(void) {
 
 // ---- The F1 menu (runtime/ui/menu.mm): the rows of these pages it has none of its own for, through the same Items, so
 // both menus change a setting the same way (the game's Options screen gives way to the F1 menu: rt_pause_button)
-static const char *const k_f1_gameplay[] = {"Start at Continue", "Skip fast travel animation", "Dialogue text speed",
+static const char *const k_f1_gameplay[] = {"Start at Continue", "Skip fast travel animation", "Black loading screens", "Dialogue text speed",
                                             "Keep crouch after camera",
                                             "Day/night cycle length", "Mirrored world", "Rain frequency", "Thunderstorm frequency",
                                             "Rain intensity", "Quick inventory sorting",

@@ -11,3 +11,5 @@ void ui_layout_end(Cpu *c, uint64_t commands);
 void rt_ui_layout_draw(Cpu *c, void (*native)(Cpu *));
 bool rt_ui_layout_pane_draw(Cpu *c, void (*native)(Cpu *));
 uint32_t rt_cjk_font_scale(void);
+#define LOAD_FADE_RATE (1000.0f / 200)
+extern bool g_black_load;

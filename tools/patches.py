@@ -957,10 +957,10 @@ def _snd_frame_floor(gen, a):
 
 def _travel_black(gen, a):
     assert _word(gen, a) == 0xf8696900, hex(_word(gen, a))
-    return ('{ uint64_t black = LD64(c->x[8] + c->x[9]); c->x[0] = black; '
+    return ('{ extern float rt_load_black_rate(void); uint64_t black = LD64(c->x[8] + c->x[9]); c->x[0] = black; '
             'if (black && LD8(black + 0xfe) == 1) { '
             'uint64_t fade = LD64(LD64(black + 0x30) + 0x60); '
-            'union { float f; uint32_t u; } rate = { .f = 1e6f }; if (fade) ST32(fade + 0x50, rate.u); } }')
+            'union { float f; uint32_t u; } rate = { .f = rt_load_black_rate() }; if (fade && LD32(fade + 0x50)) ST32(fade + 0x50, rate.u); } }')
 
 
 def _travel_sound_wait(gen, a):

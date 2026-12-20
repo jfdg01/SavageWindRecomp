@@ -1817,6 +1817,8 @@ T("Xbox menu confirm/back", "ปุ่มยืนยัน/ย้อนกล�
 T("Use the bottom button (Xbox A) to confirm and the right button (Xbox B) to go back in Savage Wind menus without swapping in-game controls.", "ใช้ปุ่มล่าง (Xbox A) เพื่อยืนยันและปุ่มขวา (Xbox B) เพื่อย้อนกลับในเมนูของ Savage Wind โดยไม่สลับปุ่มควบคุมในเกม")
 T("Quick replacement from chests", "เปลี่ยนอุปกรณ์ด่วนจากหีบ")
 T("Choose equipment to drop when its inventory is full after opening a chest, then receive the new item. Requires game version 1.9.0.", "เลือกอุปกรณ์ที่จะทิ้งเมื่อช่องเก็บของเต็มหลังจากเปิดหีบ แล้วรับไอเทมชิ้นใหม่ ต้องใช้เกมเวอร์ชัน 1.9.0")
+T("Black loading screens", "หน้าจอโหลดสีดำ")
+T("Loads fade to black instead of showing the screen with tips.", "การโหลดจะเฟดเป็นสีดำแทนการแสดงหน้าจอที่มีคำแนะนำ")
 T("Skip fast travel animation", "ข้ามแอนิเมชันการเดินทางด่วน")
 T("Fast travel starts loading at once, and Link is ready to move as soon as he arrives.", "การเดินทางด่วนเริ่มโหลดทันที และลิงก์ขยับได้ทันทีที่ไปถึง")
 T("No enemy health regeneration", "ศัตรูไม่ฟื้นพลังชีวิต")

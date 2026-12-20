@@ -818,6 +818,7 @@ void settings_load(void) {
         else if (!strcmp(key, "more_stamps")) g_settings.more_stamps = atoi(val) != 0;
         else if (!strcmp(key, "show_all_places")) g_settings.show_all_places = atoi(val) != 0;
         else if (!strcmp(key, "map_clear_rate")) g_settings.map_clear_rate = atoi(val) != 0;
+        else if (!strcmp(key, "black_loads")) g_settings.black_loads = atoi(val) != 0;
         else if (!strcmp(key, "skip_travel_anim")) g_settings.skip_travel_anim = atoi(val) != 0;
         else if (!strcmp(key, "no_enemy_regen")) g_settings.no_enemy_regen = atoi(val) != 0;
         else if (!strcmp(key, "cook_great_success")) g_settings.cook_great_success = atoi(val) != 0;
@@ -1252,6 +1253,7 @@ bool settings_save_to(const char *path) {
     fprintf(f, "more_stamps = %d\n", g_settings.more_stamps);
     fprintf(f, "show_all_places = %d\n", g_settings.show_all_places);
     fprintf(f, "map_clear_rate = %d\n", g_settings.map_clear_rate);
+    fprintf(f, "black_loads = %d\n", g_settings.black_loads);
     fprintf(f, "skip_travel_anim = %d\n", g_settings.skip_travel_anim);
     fprintf(f, "no_enemy_regen = %d\n", g_settings.no_enemy_regen);
     fprintf(f, "cook_great_success = %d\n", g_settings.cook_great_success);

@@ -1817,6 +1817,8 @@ T("Xbox menu confirm/back", "メニューの決定/戻るをXbox配置にする"
 T("Use the bottom button (Xbox A) to confirm and the right button (Xbox B) to go back in Savage Wind menus without swapping in-game controls.", "ゲーム内の操作を入れ替えずに、Savage Wind のメニューで下のボタン（Xbox A）を決定、右のボタン（Xbox B）を戻るとして使います。")
 T("Quick replacement from chests", "宝箱からのクイック入れ替え")
 T("Choose equipment to drop when its inventory is full after opening a chest, then receive the new item. Requires game version 1.9.0.", "宝箱を開けたときポーチがいっぱいなら、手放す装備を選んで新しいアイテムを受け取ります。ゲームバージョン 1.9.0 が必要です。")
+T("Black loading screens", "ロード画面を黒にする")
+T("Loads fade to black instead of showing the screen with tips.", "ロード中はヒントの画面を出さず、黒へフェードします。")
 T("Skip fast travel animation", "ファストトラベルの演出を省く")
 T("Fast travel starts loading at once, and Link is ready to move as soon as he arrives.", "ファストトラベルですぐに読み込みが始まり、到着後すぐにリンクを動かせます。")
 T("No enemy health regeneration", "敵の体力回復なし")
