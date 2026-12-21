@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import itertools
 import os
 import struct
 import tempfile
@@ -59,6 +60,7 @@ class Image(unittest.TestCase):
     def test_same_picture_and_unstable_cells(self):
         self.check(picture())
         self.check(picture(range(5, 13)))
+        self.assertFalse(os.path.exists(self.comparison))
 
     def test_missing_link(self):
         with self.assertRaisesRegex(tc.ImageDiffers, 'imagen por revisar en Rito: fallan 40 celdas'):
@@ -126,30 +128,63 @@ class Save(unittest.TestCase):
             self.assertEqual(tc.ask_save(mock.Mock(cmd=save), d, 'Rito'), path)
 
 
-class Stick(unittest.TestCase):
-    def test_stick(self):
-        wanted = [[0, 3.5], [0, -3.5]]
-        tc.check_stick('Rito', [[0.1, 3.3]] + wanted[1:], wanted)
-        with self.assertRaisesRegex(tc.Broken, 'hacia atrás, Link se mueve 0.0 m'):
-            tc.check_stick('Rito', wanted[:1] + [[0, 0]], wanted)
-        with self.assertRaisesRegex(tc.Broken, 'hacia delante'):
-            tc.check_stick('Rito', [[3.5, 0]] + wanted[1:], wanted)
+class Position(unittest.TestCase):
+    NAMES = {7: 'PlayerSavePos', 8: 'WM_Time'}
+
+    def test_position(self):
+        entries = {7: [struct.pack('<f', v) for v in (10.0, 20.0, -30.0)]}
+        tc.check_save_position('Rito', entries, self.NAMES, [10.1, 20.0, -30.0])
+        with self.assertRaisesRegex(tc.Broken, 'la partida en Rito: guarda a Link a 5.0 m'):
+            tc.check_save_position('Rito', entries, self.NAMES, [10.0, 25.0, -30.0])
+
+
+class Camera(unittest.TestCase):
+    def turn(self, loading, yaws, **kw):
+        self.sent = []
+        loading, yaws = (itertools.chain(v, itertools.repeat(v[-1])) for v in (loading, yaws))
+
+        def cmd(*words):
+            self.sent.append(' '.join(words))
+            if words[0] == 'state':
+                return {'loading_screen': next(loading)}
+            if words[0] == 'camera':
+                yaw = next(yaws)
+                if yaw is None:
+                    raise RuntimeError('camera: no hay cámara')
+                return {'yaw': yaw}
+        with mock.patch.object(tc.time, 'sleep'):
+            tc.turn_camera(mock.Mock(cmd=cmd), 'Rito', **kw)
+
+    def test_turns_behind_link(self):
+        self.turn([False, True, True, True, True, False], [-110, None, 170, 170, -150, -60, -10, -10])
+        self.assertEqual(self.sent[:3], ['state', 'state', 'hold zl'])
+        self.assertEqual(self.sent[-1], 'release zl')
+
+    def test_a_new_place_is_not_a_turn(self):
+        with self.assertRaisesRegex(tc.Broken, 'el mando en Rito: con ZL, la cámara gira 0 grados'):
+            self.turn([True, True, True, False], [-110, 62, 62], turn_seconds=0.01)
+
+    def test_a_load_that_does_not_end(self):
+        with self.assertRaisesRegex(tc.Broken, 'una carga falla: Rito no acaba'):
+            self.turn([True], [0], load_seconds=0.01)
 
 
 class Reference(unittest.TestCase):
-    def test_moving_sky_does_not_count(self):
-        cells = tc.spread([tc.grid(picture())])
-        hidden = tc.hide_sky('Continuar', cells)
-        self.assertEqual((len(hidden), sum(map(tc.counts, hidden))), (64 * 36, 64 * 18))
-        self.assertEqual(tc.hide_sky('Rito', cells), cells)
+    def test_platform_does_not_count(self):
+        cells = tc.hide_platform(tc.spread([tc.grid(picture())]))
+        self.assertEqual(sum(map(tc.counts, cells)), 64 * 36 - 414)
+        self.assertEqual([tc.counts(cells[y * 64 + x]) for y, x in ((26, 0), (27, 0), (35, 45), (35, 46))], [True, False, False, True])
 
     def test_merge(self):
-        def visit(place, changed, move):
-            return {'place': place, 'pos': [1, 2, 3], 'pngs': ['p'], 'grids': [tc.grid(picture())], 'changed': set(changed),
-                    'stick': [[move, 0]] * 2}
-        out = tc.merge([[visit('Rito', 'ab', 3), visit('Rito', 'a', 5)], [visit('Rito', 'a', 3), visit('Rito', 'ac', 5)]])
-        self.assertEqual(out['always'], [['a'], ['a']])
-        self.assertEqual(out['places']['Rito']['stick'], [[4, 0]] * 2)
+        def boot(changed):
+            start = {'place': 'Continuar', 'pos': [0, 0, 0], 'grids': [], 'pngs': []}
+            return {'changed': changed, 'visits': [start] + [
+                {'place': 'Rito', 'pos': [1, 2, 3], 'pngs': [png], 'grids': [tc.grid(picture())]} for png in 'pq']}
+        out = tc.merge([boot(['a', 'b']), boot(['c', 'a'])])
+        self.assertEqual(out['always'], ['a'])
+        self.assertEqual(out['places']['Continuar'], {'pos': [0, 0, 0], 'pngs': []})
+        self.assertEqual(out['places']['Rito']['pngs'], ['p', 'q', 'p', 'q'])
+        self.assertEqual(len(out['places']['Rito']['cells']), 64 * 36)
 
 
 if __name__ == '__main__':

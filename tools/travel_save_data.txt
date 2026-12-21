@@ -1,13 +1,9 @@
 ActorName_SeakSensor_Slot0
 CurrentHart
-Location_Dungeon005
-Location_Dungeon035
-Location_Dungeon060
-Location_Dungeon099
-Location_Gerudo
-Location_Kakariko
-Location_Rito
-Location_WhiteZora
+Location_Dungeon019
+Location_Dungeon074
+Location_Dungeon077
+Location_Dungeon092
 MainField_Animal_RupeeRabbit_A_*
 PlayReport_PlayTime
 PlayerSavePos

@@ -38,9 +38,9 @@ class Trace(unittest.TestCase):
         self.assertIn('Continuar solo se graba en caliente', err.getvalue())
 
     def test_travel_is_recorded_after_the_warmup(self):
-        self.assertEqual(self.steps('Rito', 'cold'),
-                         ['espera 1 Continuar', "travel Ta'loh Naeg", 'espera 2 Kakariko', 'vacía la caché', 'prof start',
-                          "travel Akh Va'quot", 'espera 3 Rito', 'prof stop'])
+        self.assertEqual(self.steps("Maag No'rah", 'cold'),
+                         ['espera 1 Continuar', "travel Dow Na'eh", "espera 2 Dow Na'eh", 'vacía la caché', 'prof start',
+                          "travel Maag No'rah", "espera 3 Maag No'rah", 'prof stop'])
 
 
 if __name__ == '__main__':

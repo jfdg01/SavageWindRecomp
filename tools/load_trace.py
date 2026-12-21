@@ -36,9 +36,9 @@ def record(game, place, mode, wait, drop):
     if place != CONTINUE:
         wait(1, lm.BOOT_SECONDS, CONTINUE)
         warmup = warmup_place(place)
-        game.cmd('travel', lm.SHRINES[warmup])
+        game.cmd('travel', warmup)
         wait(2, lm.LOAD_SECONDS, warmup)
-        last, seconds, travel = 3, lm.LOAD_SECONDS, lm.SHRINES[place]
+        last, seconds, travel = 3, lm.LOAD_SECONDS, place
         if mode == 'cold':
             drop()
     game.cmd('prof', 'start')
@@ -75,7 +75,7 @@ def capture(args, exe, out):
 def main(argv=None):
     ap = argparse.ArgumentParser(description='Graba la traza por hilos de una carga, con la partida y los ajustes de load_measure.py.')
     ap.add_argument('exe', help='un savagewind, su carpeta o su árbol')
-    ap.add_argument('--place', choices=(CONTINUE,) + lm.CIRCUIT, default='Rito',
+    ap.add_argument('--place', choices=(CONTINUE,) + lm.CIRCUIT, default=lm.CIRCUIT[1],
                     help='la carga que se graba: Continuar, o el viaje a un destino')
     ap.add_argument('--set', type=lm.setting, action='append', default=[], metavar='AJUSTE=VALOR',
                     help='cambia un ajuste del ini de medida')

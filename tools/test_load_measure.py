@@ -174,8 +174,8 @@ class Travel(unittest.TestCase):
             os.makedirs(run_dir)
             png = os.path.join(run_dir, 'p.png')
             open(png, 'w').close()
-            visit.append(
-                {'place': 'Rito', 'pos': [1, 2, 3], 'grids': [[[0, 0, 0]] * 2304], 'pngs': [png], 'changed': {'a', 'Conejo_1'}, 'stick': [[1, 0]] * 4})
+            visit.update(changed={'a', 'Conejo_1'}, visits=[
+                {'place': 'Rito', 'pos': [1, 2, 3], 'grids': [[[0, 0, 0]] * 2304], 'pngs': [png]}])
             return [1]
         with tempfile.TemporaryDirectory() as d:
             exe, data, out = (os.path.join(d, n) for n in ('exe', 'data', 'o'))
@@ -194,21 +194,27 @@ class Travel(unittest.TestCase):
                     lm.main(command)
                 self.assertRegex(printed.getvalue(), r'Datos de la partida fuera de .*:\na\n$')
                 self.assertEqual(boots, ['referencia-2'])
-                self.assertEqual(lm.read_reference({})['always'], [['Conejo_1', 'a']])
+                self.assertEqual(lm.read_reference({})['always'], ['Conejo_1', 'a'])
                 with open(exe, 'w') as f:
                     f.write('x')
                 with self.assertRaisesRegex(SystemExit, 'otra versión'):
                     lm.main(command)
 
-    def test_first_travels_share_a_save(self):
-        reference = {'places': {place: {'pos': None, 'stick': None} for place, _ in lm.LOADS},
-                     'always': [[str(i)] for i in range(len(lm.LOADS))]}
-        with mock.patch.object(lm, 'travel_check') as check, mock.patch.object(lm, 'saved_changes', lambda *a: a[-1]):
+    def test_the_save_is_checked_once_at_the_end(self):
+        reference = {'places': {place: {'pos': [1, 2, 3], 'cells': []} for place, _ in lm.LOADS}, 'always': ['x']}
+        with mock.patch.object(lm, 'travel_check') as check, mock.patch.object(lm, 'final_save', return_value={'x'}) as save:
+            check.wait_state.side_effect = lambda game, place, target: target
             visit = lm.checker(reference, True, {})
-            for i in range(5):
+            for i in range(len(lm.LOADS)):
+                self.assertEqual(save.call_count, 0)
                 visit(None, '', i)
-        self.assertEqual([c.args[:3] for c in check.check_save.call_args_list],
-                         [('Kakariko, Rito, Gerudo', 0, {'1', '2', '3'}), ('Zora', 3, {'4'})])
+        self.assertEqual([c.args[0] for c in check.check_image.call_args_list], list(lm.CIRCUIT) * 2)
+        self.assertEqual([c.args[:3] for c in check.check_save.call_args_list], [('Noya Neha', {'x'}, ['x'])])
+
+    def test_the_clock_stops_again(self):
+        game = mock.Mock()
+        lm.stop_clock(game)
+        self.assertEqual([c.args for c in game.cmd.call_args_list], [('time', 'unfreeze'), ('time', '12'), ('time', 'freeze')])
 
     def test_reference_of_another_machine(self):
         with tempfile.TemporaryDirectory() as d, mock.patch.object(lm, 'REFERENCE', d):

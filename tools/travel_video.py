@@ -60,7 +60,7 @@ def record(exe, out, place):
     try:
         game = perf_routes.Game(PORT)
         lm.wait_load(proc, out, 1, lm.BOOT_SECONDS, 'Continuar')
-        game.cmd('travel', lm.SHRINES[lm.CIRCUIT[lm.CIRCUIT.index(place) - 1]])
+        game.cmd('travel', lm.CIRCUIT[lm.CIRCUIT.index(place) - 1])
         lm.wait_load(proc, out, 2, lm.LOAD_SECONDS, 'calentamiento')
         time.sleep(3)
         g = geometry(window(proc.pid))
@@ -71,7 +71,7 @@ def record(exe, out, place):
         start = first_frame(rec)
         time.sleep(LEAD)
         travel = time.time()
-        game.cmd('travel', lm.SHRINES[place])
+        game.cmd('travel', place)
         game.cmd('hold', 'zl')
         until(game, lambda s: s['loading_screen'], 30)
         control = until(game, lambda s: not s['loading_screen'] and not s['event'], lm.LOAD_SECONDS)
@@ -113,7 +113,7 @@ def montage(clips, out):
 def main():
     p = argparse.ArgumentParser(description='Graba el viaje rápido de cada ejecutable, con un reloj que para cuando Link tiene el control')
     p.add_argument('clips', nargs='+', metavar='NOMBRE=EXE')
-    p.add_argument('--place', default='Rito', choices=lm.CIRCUIT)
+    p.add_argument('--place', default=lm.CIRCUIT[1], choices=lm.CIRCUIT)
     p.add_argument('--out', required=True)
     a = p.parse_args()
     clips = []

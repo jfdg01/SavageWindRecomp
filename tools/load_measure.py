@@ -23,13 +23,13 @@ import zipfile
 
 try:
     from . import botw_save_convert, perf_routes, swctl, travel_check
-    from .travel_check import Broken, ImageDiffers
+    from .travel_check import LOAD_SECONDS, Broken, ImageDiffers
 except ImportError:
     import botw_save_convert
     import perf_routes
     import swctl
     import travel_check
-    from travel_check import Broken, ImageDiffers
+    from travel_check import LOAD_SECONDS, Broken, ImageDiffers
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 INI = os.path.join(ROOT, 'tools', 'load_measure.ini')
@@ -44,11 +44,9 @@ CHECKED = os.path.join(ROOT, 'build', 'loads', 'comprobados.json')
 SAVE_DATA = os.path.join(ROOT, 'tools', 'travel_save_data.txt')
 BOOTUP = os.path.join(GAME_FILES, 'romfs', 'Pack', 'Bootup.pack')
 SHOTS = 6
-FIRST_SAVE = 3
 FULL_SETTINGS = {'frame_rate': '60', 'weather': 'cloudy'}
 
-CIRCUIT = ('Kakariko', 'Rito', 'Gerudo', 'Zora')
-SHRINES = {'Kakariko': "Ta'loh Naeg", 'Rito': 'Akh Va\'quot', 'Gerudo': 'Daqo Chisay', 'Zora': "Ne'ez Yohma"}
+CIRCUIT = ("Dow Na'eh", "Maag No'rah", "Ke'nai Shakah", 'Noya Neha')
 LOADS = [('Continuar', 0)] + [(place, lap) for lap in (1, 2) for place in CIRCUIT]
 GROUPS = (('Continuar', lambda r: r['lap'] == 0), ('Primera vuelta', lambda r: r['lap'] == 1),
           ('Segunda vuelta', lambda r: r['lap'] == 2))
@@ -58,7 +56,6 @@ BUSY_CPU_SHARE = 0.10
 COLD_LEFT_SHARE = 0.01
 DISK_CHANGE_SHARE = 0.03
 BOOT_SECONDS = 180
-LOAD_SECONDS = 120
 RESAMPLES = 10000
 HOUR = '12'
 GOVERNORS = '/sys/devices/system/cpu/cpufreq/policy*/scaling_governor'
@@ -380,11 +377,16 @@ def shoot(game):
     return travel_check.read_png(path), path
 
 
-def saved_changes(game, run_dir, i, names, since):
-    def kept(n):
-        return os.path.join(run_dir, 'partida-{}.sav'.format(n)) if n else os.path.join(SAVE, SAVE_SLOT, 'game_data.sav')
-    shutil.copy(travel_check.ask_save(game, os.path.join(run_dir, 'save'), LOADS[i][0]), kept(i))
-    return travel_check.changed(*(travel_check.read_save(kept(n)) for n in (since, i)), names)
+def stop_clock(game):
+    for word in ('unfreeze', HOUR, 'freeze'):
+        game.cmd('time', word)
+
+
+def final_save(game, run_dir, names, place, here):
+    end = shutil.copy(travel_check.ask_save(game, os.path.join(run_dir, 'save'), place), os.path.join(run_dir, 'partida.sav'))
+    before, after = (travel_check.read_save(p) for p in (os.path.join(SAVE, SAVE_SLOT, 'game_data.sav'), end))
+    travel_check.check_save_position(place, after, names, here)
+    return travel_check.changed(before, after, names)
 
 
 def save_names():
@@ -398,46 +400,31 @@ def checker(reference, full, names):
         place = LOADS[i][0]
         wanted = reference['places'][place]
         if not full:
-            return travel_check.check_state(game.cmd('state'), game.cmd('pos'), place, wanted['pos'])
+            travel_check.check_state(game.cmd('state'), game.cmd('pos'), place, wanted['pos'])
+            return
         here = travel_check.wait_state(game, place, wanted['pos'])
-        travel_check.check_image(place, wanted, lambda: shoot(game)[0], os.path.join(run_dir, 'imagen-{}-{}.png'.format(i, place)))
-        if i >= FIRST_SAVE:
-            since = i - 1 if i > FIRST_SAVE else 0
-            travel_check.check_save(', '.join(p for p, _ in LOADS[since + 1:i + 1]), saved_changes(game, run_dir, i, names, since),
-                                    set().union(*reference['always'][since + 1:i + 1]), allowed)
-        travel_check.check_stick(place, travel_check.move_stick(game), wanted['stick'])
-        return here
+        if i:
+            travel_check.check_image(place, wanted, lambda: shoot(game)[0], os.path.join(run_dir, 'imagen-{}-{}.png'.format(i, place)))
+        if i == len(LOADS) - 1:
+            travel_check.check_save(place, final_save(game, run_dir, names, place, here), reference['always'], allowed)
     return visit
 
 
 def recorder(seen, names):
     def visit(game, run_dir, i):
         if i == 0:
-            seen.clear()
+            seen['visits'] = []
         place = LOADS[i][0]
         here = travel_check.check_state(game.cmd('state'), game.cmd('pos'), place)
         grids, pngs = [], []
-        for n in range(SHOTS):
+        for n in range(SHOTS if i else 0):
             image, path = shoot(game)
             pngs.append(shutil.move(path, os.path.join(run_dir, 'captura-{}-{}-{}.png'.format(i, place, n))))
             grids.append(travel_check.grid(image))
-        seen.append({'place': place, 'pos': here, 'grids': grids, 'pngs': pngs,
-                     'changed': saved_changes(game, run_dir, i, names, i - 1) if i else [], 'stick': travel_check.move_stick(game)})
-        return here
+        seen['visits'].append({'place': place, 'pos': here, 'grids': grids, 'pngs': pngs})
+        if i == len(LOADS) - 1:
+            seen['changed'] = final_save(game, run_dir, names, place, here)
     return visit
-
-
-def load_again(args, exe, run_dir, env, target):
-    run_dir = os.path.join(run_dir, 'recarga')
-    os.makedirs(run_dir)
-    proc, log = start(exe, run_dir, env)
-    game = None
-    try:
-        game = perf_routes.Game(args.port)
-        wait_load(proc, run_dir, 1, BOOT_SECONDS, 'la partida guardada', line='total_ms')
-        travel_check.wait_state(game, 'la partida guardada', target)
-    finally:
-        perf_routes.stop_game(game, proc, log)
 
 
 def boot(args, exe, mode, run_dir, visit=None, full=False):
@@ -470,20 +457,20 @@ def boot(args, exe, mode, run_dir, visit=None, full=False):
                     if mode == 'cold':
                         drop_game_files()
                     mark()
-                    game.cmd('travel', SHRINES[place])
+                    game.cmd('travel', place)
+                    travel_check.turn_camera(game, place)
                 wait_load(proc, run_dir, i + 1, LOAD_SECONDS if i else BOOT_SECONDS, place, mark,
                           'total_ms' if full and not args.record else 'post_seconds')
                 if full:
-                    game.cmd('time', HOUR)
-                here = visit(game, run_dir, i) if visit else None
+                    stop_clock(game)
+                if visit:
+                    visit(game, run_dir, i)
             own = cpu_seconds(proc.pid) + cpu_seconds(os.getpid()) - own0
             share = other_cpu_share(cpu_seconds() - busy0, own, time.monotonic() - t0)
             check_machine(perf_routes.others(ROOT), share)
         finally:
             stop.set()
             perf_routes.stop_game(game, proc, log)
-        if full:
-            load_again(args, exe, run_dir, env, here)
     except (OSError, ValueError, RuntimeError) as e:
         check_machine(perf_routes.others(ROOT), 0)
         raise e if isinstance(e, Broken) else Broken('una carga falla: {}'.format(e))
@@ -600,7 +587,7 @@ def record(args, exe, facts, out):
             visits.append(kept['seen'])
             continue
         print('Grabo la referencia, arranque', i, flush=True)
-        seen = []
+        seen = {}
         try:
             if not boot_twice(args, exe, 'warm', os.path.join(out, 'referencia-{}'.format(i)), discards, recorder(seen, names), True):
                 raise SystemExit('La referencia no se graba: {}'.format('; '.join(discards)))
@@ -618,7 +605,7 @@ def record(args, exe, facts, out):
                           for n, png in enumerate(wanted['pngs'], 1)]
     with open(os.path.join(REFERENCE, 'reference.json'), 'w', encoding='utf-8') as f:
         json.dump(reference, f)
-    new = travel_check.unlisted(set().union(*(v['changed'] for boot_visits in visits for v in boot_visits)),
+    new = travel_check.unlisted(set().union(*(boot['changed'] for boot in visits)),
                                 read_text(SAVE_DATA).splitlines())
     print('Referencia grabada en', REFERENCE)
     print('Datos de la partida fuera de {}:'.format(os.path.relpath(SAVE_DATA, ROOT)), *sorted(new) or ['ninguno'], sep='\n')

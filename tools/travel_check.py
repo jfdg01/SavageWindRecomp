@@ -2,7 +2,6 @@ import fnmatch
 import glob
 import math
 import os
-import statistics
 import struct
 import time
 import zlib
@@ -16,11 +15,12 @@ GRID_W, GRID_H = 64, 36
 STABLE = 12
 COLOR_MARGIN = 20
 CELLS_ALLOWED = 10
-MOVING_SKY_ROWS = {'Continuar': 18}
+PLATFORM_ROWS, PLATFORM_COLUMNS = range(27, 36), range(46)
 ARRIVAL_SECONDS = 8
 SAVE_SECONDS = 60
-STICK = {'delante': (0, 1), 'atrás': (0, -1)}
-STICK_FRAMES = 45
+LOAD_SECONDS = 120
+TURN_SECONDS = 2
+TURN_DEGREES = 90
 METERS = 0.5
 
 
@@ -169,8 +169,8 @@ def check_image(place, reference, shoot, comparison, seconds=ARRIVAL_SECONDS):
         failed = failed_cells(reference['cells'], grid(image))
         if len(failed) <= CELLS_ALLOWED or time.monotonic() > end:
             break
-    write_comparison(comparison, reference['pngs'][0], image, reference['cells'], failed)
     if len(failed) > CELLS_ALLOWED:
+        write_comparison(comparison, reference['pngs'][0], image, reference['cells'], failed)
         raise ImageDiffers(
             'imagen por revisar en {}: fallan {} celdas. Antes de dar un veredicto, mira {} y las visitas sanas, {}. '
             'Si el juego está sano, la referencia no tiene este estado: añade arranques con --record, la misma --out y '
@@ -194,11 +194,11 @@ def check_save(place, found, always, allowed):
         raise Broken('la partida en {}: no cambia {}'.format(place, ', '.join(missing)))
 
 
-def check_stick(place, moves, reference):
-    for name, move, wanted in zip(STICK, moves, reference):
-        if math.dist(move, wanted) > METERS:
-            raise Broken('el mando en {}: hacia {}, Link se mueve {:.1f} m y la referencia {:.1f} m, con {:.1f} m entre los '
-                         'dos puntos'.format(place, name, math.hypot(*move), math.hypot(*wanted), math.dist(move, wanted)))
+def check_save_position(place, entries, names, here):
+    word = next(h for h, name in names.items() if name == 'PlayerSavePos')
+    away = math.dist([struct.unpack('<f', v)[0] for v in entries[word]], here)
+    if away > METERS:
+        raise Broken('la partida en {}: guarda a Link a {:.1f} m de donde está'.format(place, away))
 
 
 def save_files(save_dir):
@@ -227,38 +227,60 @@ def read_save(path):
         return save_convert.read_entries(f.read())[2]
 
 
-def move_stick(game):
-    def ground():
-        pos = game.cmd('pos')
-        return [pos['x'], pos['z']]
-    moves = []
-    for x, y in STICK.values():
-        start = ground()
-        game.cmd('stick', 'l', x, y, STICK_FRAMES)
-        time.sleep(STICK_FRAMES / 60)
-        end = time.monotonic() + 3
-        at, last = ground(), None
-        while at != last and time.monotonic() < end:
-            time.sleep(0.15)
-            at, last = ground(), at
-        moves.append([a - b for a, b in zip(at, start)])
-    return moves
+def camera_yaw(game):
+    try:
+        return game.cmd('camera')['yaw']
+    except RuntimeError:
+        return None
 
 
-def hide_sky(place, cells):
-    hidden = MOVING_SKY_ROWS.get(place, 0) * GRID_W
-    return [[[0] * 3, [255] * 3]] * hidden + cells[hidden:]
+def angle(a, b):
+    return abs((b - a + 180) % 360 - 180)
 
 
-def merge(visits):
-    places, always = {}, []
-    for boot in visits:
-        for visit in boot:
-            places.setdefault(visit['place'], []).append(visit)
-    for visit in zip(*visits):
-        always.append(sorted(set.intersection(*(set(v['changed']) for v in visit))))
-    return {'always': always, 'places': {
-        place: {'pos': seen[0]['pos'], 'pngs': [v['pngs'][0] for v in seen],
-                'cells': hide_sky(place, spread([g for v in seen for g in v['grids']])),
-                'stick': [[statistics.fmean(v['stick'][d][axis] for v in seen) for axis in (0, 1)] for d in range(len(STICK))]}
-        for place, seen in places.items()}}
+def turn_camera(game, place, load_seconds=LOAD_SECONDS, turn_seconds=TURN_SECONDS):
+    end = time.monotonic() + load_seconds
+    while not game.cmd('state')['loading_screen']:
+        if time.monotonic() > end:
+            raise Broken('una carga falla: la pantalla de carga de {} no sale'.format(place))
+        time.sleep(0.02)
+    game.cmd('hold', 'zl')
+    start = last = None
+    turned, loading = 0, True
+    while True:
+        yaw = camera_yaw(game)
+        if loading:
+            loading = game.cmd('state')['loading_screen']
+            if not loading:
+                end = time.monotonic() + turn_seconds
+            elif yaw is not None:
+                start = yaw
+        if not loading and None not in (start, yaw):
+            turned = angle(start, yaw)
+            if turned >= TURN_DEGREES and last is not None and angle(last, yaw) < 0.1:
+                break
+        last = yaw
+        if time.monotonic() > end:
+            raise Broken('una carga falla: {} no acaba en {} s'.format(place, load_seconds) if loading else
+                         'el mando en {}: con ZL, la cámara gira {:.0f} grados'.format(place, turned))
+        time.sleep(0.03)
+    game.cmd('release', 'zl')
+
+
+def hide_platform(cells):
+    return [[[0] * 3, [255] * 3] if i // GRID_W in PLATFORM_ROWS and i % GRID_W in PLATFORM_COLUMNS else cell
+            for i, cell in enumerate(cells)]
+
+
+def merge(boots):
+    places = {}
+    for boot in boots:
+        for visit in boot['visits']:
+            place = places.setdefault(visit['place'], {'pos': visit['pos'], 'pngs': [], 'grids': []})
+            place['pngs'] += visit['pngs'][:1]
+            place['grids'] += visit['grids']
+    for place in places.values():
+        grids = place.pop('grids')
+        if grids:
+            place['cells'] = hide_platform(spread(grids))
+    return {'always': sorted(set.intersection(*(set(b['changed']) for b in boots))), 'places': places}
