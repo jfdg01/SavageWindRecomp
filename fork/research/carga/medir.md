@@ -1,9 +1,10 @@
 # Medir la carga
 
-- **Decide con la segunda vuelta de los viajes.** Con 5 arranques y `--mode both` detecta una mejora de unos 100 ms. Continuar tiene un ruido de ±400–550 ms, y no decide.
+- **Con 5 arranques, la medida ve una diferencia de unos 30 ms en caliente y 40 ms en frío.**
+- **Un arranque medido tarda 57 s en caliente y 73 s en frío.** `--mode both --boots 5` tarda 22 minutos, y 2 minutos y medio más si falta la prueba de viaje de A y B.
 - **Empieza con `--mode warm --boots 1`.** Con una diferencia cercana al ruido, sube a `--boots 3`. La comparación completa, con `--mode both --boots 5`, va solo cuando 3 arranques dejan la duda.
 - **Dos medidas distintas no se comparan entre sí.** El mismo caso cambia de una a otra: compara A y B dentro de una medida.
-- **Una diferencia de hasta el 3 % en los MB leídos es ruido.** Un salto mayor en Zora está explicado en [`lecturas.md`](lecturas.md).
+- **Una diferencia de hasta el 3 % en los MB leídos es ruido.**
 - **`travel` vale por un viaje desde el mapa**: con la caché igual, lee los mismos MB. `goto`, `tp` y `teleport` no pasan por la pantalla de carga.
 - **Los contadores de la carga no cuestan fps en el juego.**
 - **La medida arranca a las 12:00 y con cielo despejado.** Tras el primer viaje, el reloj del juego vuelve a correr (#64). Una carga de noche o con lluvia queda sin medir.
@@ -31,16 +32,20 @@
 
 ## El ruido
 
-El mismo ejecutable contra sí mismo (commit 1b29431), con 5 arranques. El veredicto es "no se distingue" en los dos modos. Datos en `build/loads/a-contra-a` (#10).
+El mismo ejecutable contra sí mismo (commit a867269), con 5 arranques. El veredicto es "no se distingue" en los dos modos. Datos en `build/loads/a-contra-a-59` (#59).
 
-| Segunda vuelta | A (ms) | B (ms) | Diferencia | Intervalo |
+| Carga a control | A (ms) | B (ms) | Diferencia | Intervalo del 98.75 % |
 |---|---|---|---|---|
-| En caliente | 8910 | 8933 | +23 | -34 a +87 |
-| En frío | 9466 | 9459 | -6 | -80 a +55 |
+| En caliente, Continuar | 2818 | 2840 | +22 | -35 a +80 |
+| En caliente, primera vuelta | 2028 | 2025 | -3 | -24 a +16 |
+| En caliente, segunda vuelta | 1825 | 1834 | +9 | -20 a +37 |
+| En caliente, Continuar y segunda vuelta | 2024 | 2035 | +11 | -16 a +38 |
+| En frío, Continuar | 3458 | 3445 | -13 | -68 a +35 |
+| En frío, primera vuelta | 2400 | 2404 | +4 | -34 a +39 |
+| En frío, segunda vuelta | 2029 | 2026 | -3 | -43 a +41 |
+| En frío, Continuar y segunda vuelta | 2315 | 2310 | -5 | -40 a +36 |
 
-En las 180 cargas, `before + screen + after` suma `total` (#8).
-
-**La medida detecta un retraso conocido.** B espera 300 ms más al bajar la pantalla de carga. Con `--mode warm --boots 3`, el veredicto es "peor". La segunda vuelta da +273 ms, con un intervalo de +231 a +322. Datos en `build/loads/retraso` (#10).
+**La medida detecta un retraso conocido.** B espera 300 ms más al bajar la pantalla de carga. Con `--mode warm --boots 3`, el veredicto es "peor" tras 2 arranques. La segunda vuelta da +290 ms, con un intervalo de +251 a +329. Datos en `build/loads/retraso-59` (#59).
 
 ## `travel` contra el mapa
 
