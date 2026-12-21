@@ -36,11 +36,11 @@ bool game_save_request(void) {
     return true;
 }
 
-static bool call_autosave(Cpu *c) {
+static bool call_autosave(Cpu *c, bool wait_turn) {
     uint64_t mgr = LD64(g_site.save_mgr);
     if (!mgr) return false;
     Cpu keep = *c;
-    c->x[0] = mgr, c->x[1] = 0, c->x[2] = 1;
+    c->x[0] = mgr, c->x[1] = 0, c->x[2] = wait_turn;
     guest_call(c, g_site.autosave_request);
     *c = keep;
     return true;
@@ -56,7 +56,7 @@ void ach_autosave_note_write(void) { atomic_store(&saved_ns, plat_now_ns()); }
 
 // The game thread, once a frame in play (rt_item_tick)
 void rt_ach_autosave_tick(Cpu *c) {
-    if (atomic_exchange(&save_asked, false) && call_autosave(c)) LOG("[save] asked the game for a save\n");
+    if (atomic_exchange(&save_asked, false) && call_autosave(c, false)) LOG("[save] asked the game for a save\n");
     uint64_t w = atomic_load_explicit(&want_ns, memory_order_relaxed);
     if (!w) return;
     uint64_t now = plat_now_ns();
@@ -76,7 +76,7 @@ void rt_ach_autosave_tick(Cpu *c) {
         atomic_store(&want_ns, 0), tries = 0;
         return;
     }
-    if (!call_autosave(c)) return;
+    if (!call_autosave(c, true)) return;
     tries++, last_try_ns = now;
     LOG("[achievements] autosave requested (%d)\n", tries);
 }
