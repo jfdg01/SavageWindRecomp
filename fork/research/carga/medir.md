@@ -1,12 +1,15 @@
 # Medir la carga
 
-- **Decide con la segunda vuelta de los viajes.** Con 5 arranques y `--mode both` (unos 52 min) detecta una mejora de unos 100 ms. Continuar tiene un ruido de ±400–550 ms, y no decide.
+- **Decide con la segunda vuelta de los viajes.** Con 5 arranques y `--mode both` detecta una mejora de unos 100 ms. Continuar tiene un ruido de ±400–550 ms, y no decide.
 - **Empieza con `--mode warm --boots 1`.** Con una diferencia cercana al ruido, sube a `--boots 3`. La comparación completa, con `--mode both --boots 5`, va solo cuando 3 arranques dejan la duda.
 - **Dos medidas distintas no se comparan entre sí.** El mismo caso cambia de una a otra: compara A y B dentro de una medida.
 - **Una diferencia de hasta el 3 % en los MB leídos es ruido.** Un salto mayor en Zora está explicado en [`lecturas.md`](lecturas.md).
 - **`travel` vale por un viaje desde el mapa**: con la caché igual, lee los mismos MB. `goto`, `tp` y `teleport` no pasan por la pantalla de carga.
 - **Los contadores de la carga no cuestan fps en el juego.**
-- **La medida carga siempre a las 12:00 y con cielo despejado.** Una carga de noche o con lluvia queda sin medir.
+- **La medida arranca a las 12:00 y con cielo despejado.** Tras el primer viaje, el reloj del juego vuelve a correr (#64). Una carga de noche o con lluvia queda sin medir.
+- **Link responde cuando el runtime marca el control.** Con ZL pulsado desde la pantalla de carga, la cámara empieza a girar unos 34 ms después, en 8 de 8 viajes, con una muestra cada 30 ms aproximadamente. Datos en `build/loads/control-103938` (#59).
+- **A y B llevan los dos el commit c5d7d1a.** Un ejecutable sin él se queda en el título: su `start_at_continue` no pulsa con la ventana oculta.
+- **La máquina queda libre durante la medida**, también de tests y compilaciones.
 - **La ventana visible y el dispositivo de audio no tienen un efecto claro en la carga a control.** Un arranque por versión da menos de 100 ms de diferencia media en la segunda vuelta. La medida corre con la ventana oculta.
 
 ## Lo que engaña en una traza
@@ -23,6 +26,7 @@
 
 - El turbo, los relojes y las temperaturas de la CPU y la GPU. `loads.csv` los anota en cada carga.
 - La RAM libre y el uso ajeno del SSD. `loads.csv` anota en cada carga los MB que salen del disco y los MB de otros procesos, y ninguno descarta el arranque.
+- `fstrim`, la limpieza semanal del SSD. Multiplica la espera al disco, y `other_disk_mb` no la ve (#65).
 - El compositor y el dispositivo de audio: [La ventana y el dispositivo de audio](#la-ventana-y-el-dispositivo-de-audio).
 
 ## El ruido
