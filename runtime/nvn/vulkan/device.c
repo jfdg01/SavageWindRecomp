@@ -621,6 +621,7 @@ cleanup:
 
 // The graphics card the game draws with (Savage Wind Configuration's shader precompilation box: which GPU builds them,
 // on a laptop with two, #1502); NULL before the device is chosen
+bool renderer_gpu_integrated(void) { return g_vk.phys && g_vk.props.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU; }
 const char *renderer_gpu_name(void) { return g_vk.phys && g_vk.props.deviceName[0] ? g_vk.props.deviceName : NULL; }
 
 // Video > Upscaler: NVIDIA DLSS needs an NVIDIA RTX GPU (tensor cores: GeForce / Quadro RTX, the RTX A / Ada

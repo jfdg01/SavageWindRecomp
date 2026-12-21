@@ -278,7 +278,11 @@ int framepace_target(void) {
     if (event > 0 && (fps == 0 || fps > event) && in_event()) fps = event;
     if (in_event() && event_at_30() && (fps == 0 || fps > 30)) fps = 30;
     if (g_cap30 && (fps == 0 || fps > 30)) fps = 30;
-    if (OPT_VAL(LOAD_FAST) >= 1 && framepace_loading_black()) fps = OPT_VAL(BLACK_FPS);
+    if (OPT_VAL(LOAD_FAST) >= 1 && framepace_loading_black()) {
+        extern bool renderer_gpu_integrated(void);
+        fps = OPT_VAL(BLACK_FPS);
+        if (fps == 1) fps = renderer_gpu_integrated() ? 120 : 0;
+    }
     return fps;
 }
 
