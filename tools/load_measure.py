@@ -197,7 +197,7 @@ def summary(rows, names, facts, discards, boots=2):
         result = compare(rows, names, mode, boots)
         out += ['', '## En {}: {}'.format(MODES[mode], result['verdict']), '']
         if result['rows']:
-            out += ['| Espera total | {} (ms) | {} (ms) | Diferencia (ms) | Intervalo del {:g} % |'.format(
+            out += ['| Carga a control | {} (ms) | {} (ms) | Diferencia (ms) | Intervalo del {:g} % |'.format(
                 *names, round(100 * (1 - alpha(boots)), 2)),
                     '|---|---|---|---|---|']
             out += ['| {} | {:.0f} | {:.0f} | {:+.0f} | {:+.0f} a {:+.0f} |'.format(*r) for r in result['rows']]
@@ -361,7 +361,7 @@ def game_env(run_dir, changes, port):
     env = {k: v for k, v in os.environ.items() if not k.startswith('SAVAGEWIND_')}
     env.update(SAVAGEWIND_NO_LAUNCHER='1', SAVAGEWIND_SAVE_DIR=copy_save(run_dir), SAVAGEWIND_LOG_TIME='1',
                SAVAGEWIND_SETTINGS=write_ini(run_dir, changes), SAVAGEWIND_CONTROL=str(port), SAVAGEWIND_CACHE_DIR=CACHE,
-               SAVAGEWIND_MEASURE=run_dir, SAVAGEWIND_SCRIPT_CLOCK='1', SAVAGEWIND_INPUT=perf_routes.CONTINUE,
+               SAVAGEWIND_MEASURE=run_dir, SAVAGEWIND_NO_USER_INPUT='1',
                SAVAGEWIND_TEST_TIME=HOUR, SAVAGEWIND_HIDDEN='1')
     return env
 
@@ -707,7 +707,7 @@ def setting(text):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description='Mide la espera total de dos versiones del runtime, y dice si B mejora a A.')
+    ap = argparse.ArgumentParser(description='Mide la carga a control de dos versiones del runtime, y dice si B mejora a A.')
     ap.add_argument('a', help='la versión de referencia: un savagewind, su carpeta o su árbol')
     ap.add_argument('b', nargs='?', help='la versión que se juzga; sin ella, solo la prueba de viaje de a')
     ap.add_argument('--record', action='store_true',

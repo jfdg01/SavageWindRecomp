@@ -51,8 +51,6 @@ ROUTES = [
     ('korok',    '462.6,249.6,-2110.1', 0.0, -8.0, 10.0, None),
 ]
 
-CONTINUE = '150:A:2,170:A:2,190:A:2,210:A:2'  # (SAVAGEWIND_SCRIPT_CLOCK=1: 30ths of a second) title, Continue
-
 LOG_STAMP = re.compile(r'^\d+\.\d{6} t\d+ ')
 VK_LINE = re.compile(r'^\[vk\] t=([\d.]+) frame (\d+) ([\d.]+) fps max (\d+)ms \((.*)\)\s*$')
 
@@ -257,22 +255,20 @@ def one_per_core(cores):
 def launch(args, run_dir, size, affinity, extra_env):
     save = os.path.join(run_dir, 'save')
     shutil.copytree(args.save, save)
-    ini = []
+    forced = {'window_size': size, 'frame_rate': '0', 'vsync': 'off', 'perf_overlay': 'off',
+              'frame_generation': '0', 'volume': '0', 'start_at_continue': '1', 'fullscreen': '1' if args.fullscreen else '0'}
+    if args.potato:  # (a weak PC plays with the console's shadows: Extreme alone costs ~13 ms of GPU in a forest)
+        forced['shadow_resolution'] = 'console'
     with open(args.ini, encoding='utf-8') as f:
-        for line in f:
-            key = line.split('=', 1)[0].strip()
-            forced = {'window_size': size, 'frame_rate': '0', 'vsync': 'off', 'perf_overlay': 'off',
-                      'frame_generation': '0', 'volume': '0', 'fullscreen': '1' if args.fullscreen else '0'}
-            if args.potato:  # (a weak PC plays with the console's shadows: Extreme alone costs ~13 ms of GPU in a forest)
-                forced['shadow_resolution'] = 'console'
-            ini.append('{} = {}\n'.format(key, forced[key]) if key in forced else line)
+        ini = [line for line in f.read().splitlines(True) if line.split('=', 1)[0].strip() not in forced]
+    ini = ['{} = {}\n'.format(k, v) for k, v in forced.items()] + ini
     ini_path = os.path.join(run_dir, 'settings.ini')
     with open(ini_path, 'w', encoding='utf-8') as f:
         f.writelines(ini)
     env = dict(os.environ, SAVAGEWIND_NO_LAUNCHER='1', SAVAGEWIND_SAVE_DIR=save,
                SAVAGEWIND_SETTINGS=ini_path, SAVAGEWIND_CONTROL=str(args.port), SAVAGEWIND_VK_PROF='2',
-               SAVAGEWIND_FPS_INTERVAL='1', SAVAGEWIND_MAX_INTERVAL='2', SAVAGEWIND_SCRIPT_CLOCK='1',
-               SAVAGEWIND_INPUT=CONTINUE, SAVAGEWIND_TEST_WEATHER='0', SAVAGEWIND_PLACE_LOG='0', SAVAGEWIND_HITCH_MS='34')
+               SAVAGEWIND_FPS_INTERVAL='1', SAVAGEWIND_MAX_INTERVAL='2',
+               SAVAGEWIND_NO_USER_INPUT='1', SAVAGEWIND_TEST_WEATHER='0', SAVAGEWIND_PLACE_LOG='0', SAVAGEWIND_HITCH_MS='34')
     if not args.visible:
         env['SAVAGEWIND_HIDDEN'] = '1'
     if args.data_root:

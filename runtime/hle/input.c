@@ -1522,7 +1522,7 @@ static void fill_state(Cpu *c) {
     uint64_t raw = in_menu ? (kbtn | pbtn)
                            : act_gameplay_buttons(kbtn | pbtn, game_key, pad_menu ? 0 : host_buttons);
     uint64_t b = raw | (menu ? 0 : escape_buttons | bow) | script_buttons;
-    if (!menu) b |= auto_continue_buttons(b);  // (not while the overlay has the controls)
+    if (!menu_input_captured()) b |= auto_continue_buttons(b);  // (not while the overlay has the controls)
     b=pc_cursor_buttons(b);
     // (Accessibility toggles: a menu, a cutscene or a talk lets go, so the shield or the bow isn't still up after it)
     bool in_play = !in_menu && !pc_cursor_active() && !framepace_in_event() && !framepace_dialogue_ui();
