@@ -5,7 +5,7 @@
 - **Mandar al core3 los hilos que el juego pone en el core2 durante el negro** quita otros ~300 ms. El core3 no tiene ningún hilo del juego esperando en una carga.
 - **El negro sin fichas de núcleo, la versión 4, baja el viaje a ~2.0 s en una traza**, y corre sobre heaps que el juego no protege: es solo para probar. Su riesgo vive en negro-sin-fichas (#56).
 - **`black_no_draw`, encendida por defecto, quita del negro los dibujos del mundo viejo**, y deja los consejos. Cada carga baja unos 160 ms, con la versión 3: [El negro sin dibujos](#el-negro-sin-dibujos).
-- **El fundido del negro al juego dura ~1 s en el juego, y 200 ms con la versión 3.** No cuenta en la espera total, porque Link ya tiene el control.
+- **El fundido del negro al juego dura ~1 s en el juego, y 200 ms con la versión 3.** No cuenta en la carga a control, porque Link ya tiene el control.
 
 ## Las versiones
 
@@ -29,7 +29,7 @@ A es `build/savagewind` con `SAVAGEWIND_OPT_ON=load_fast=0`, en un envoltorio de
 tools/load_measure.py build/54/lf0/savagewind build/savagewind --mode warm --boots 1 --out build/loads/54-lf0-lf3
 ```
 
-| Espera total (ms) | A | B |
+| Carga a control (ms) | A | B |
 |---|---|---|
 | Continuar | 3823 | 2310 |
 | Primera vuelta de viajes | 4167–4628 | 2259–2645 |
@@ -53,7 +53,7 @@ Los ~430 ms que gana la versión 4 son esperas de núcleo entre los hilos de los
 
 `black_no_draw` salta en el negro los dibujos con profundidad, el mundo viejo. La interfaz 2D de los consejos dibuja sin profundidad, y se queda. A es el commit `d1336ae` con la opción apagada, y B con la opción encendida. Tres recorridos medidos en caliente por versión, en `build/loads/negro-v2` (#57).
 
-| Espera total (ms) | A | B | Diferencia | Intervalo del 95 % |
+| Carga a control (ms) | A | B | Diferencia | Intervalo del 95 % |
 |---|---|---|---|---|
 | Continuar | 2344 | 2172 | -172 | -205 a -139 |
 | Primera vuelta | 2579 | 2430 | -149 | -188 a -110 |

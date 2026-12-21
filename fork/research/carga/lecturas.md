@@ -1,7 +1,7 @@
 # El disco y Yaz0
 
 - **El disco y Yaz0 no son el cuello de botella en caliente.** Entre todos los hilos suman menos de 0.11 s de la pantalla de carga. La tabla está en [`fases.md`](fases.md#los-hilos-en-la-pantalla-de-carga).
-- **El juego lee a veces un `Tex.sbfres` entero dos veces en la misma carga.** La espera total no cambia. Si encuentras una lectura doble en otra situación, reabre #23 con el caso: allí está el plan para buscar la causa.
+- **El juego lee a veces un `Tex.sbfres` entero dos veces en la misma carga.** La carga a control no cambia. Si encuentras una lectura doble en otra situación, reabre #23 con el caso: allí está el plan para buscar la causa.
 - **El streaming de otra zona no explica los MB de más de Zora**: idea descartada. Son los mismos archivos que lee toda carga de Zora, dentro de la pantalla de carga.
 - **Un salto de 30–60 MB en `disk_mb` con la misma espera** es casi siempre una textura leída dos veces. `SAVAGEWIND_LOAD_FILES=1` lo muestra.
 

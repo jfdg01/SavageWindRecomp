@@ -1,8 +1,8 @@
-# Los fps cambian la espera total
+# Los fps cambian la carga a control
 
 Los datos son de un ejecutable con [la espera al sonido](fases.md#la-espera-al-sonido), quitada en el viaje actual.
 
-| Espera total | 30 fps | 60 fps | Sin tope (~200 fps) |
+| Carga a control | 30 fps | 60 fps | Sin tope (~200 fps) |
 |---|---|---|---|
 | Viaje, segunda vuelta | 9.4 s | 8.9 s | 17.4 s |
 | Continuar | 12.0 s | 7.2–7.5 s | 4.6 s |
@@ -41,14 +41,14 @@ Los dos trabajos calculan el color de cada material de agua: `700147d2b4` hace 8
 
 **Las tablas son iguales byte a byte.** Son 3 arranques por caso a 30 fps y 3 a 60 fps, con un ejecutable de diagnóstico y un script de una sola vez sobre `tools/load_measure.py`. A (`WC_ORIG=1`) usa el método del juego, y B lanza todos los dibujos en un frame. Los 12 arranques dan las mismas dos tablas. A 60 fps, B acaba los dos trabajos en 3 frames, y A en unos 290. La GPU es una RTX 3090 con el driver 595.112.07. Datos en `build/loads/p33/tablas` (#33). El intervalo es el de la t de Student sobre las diferencias por arranque.
 
-| Continuar, espera total | A (ms) | B (ms) | Diferencia (ms) | Intervalo |
+| Continuar, carga a control | A (ms) | B (ms) | Diferencia (ms) | Intervalo |
 |---|---|---|---|---|
 | 60 fps | 5507 | 3734 | -1773 | -2097 a -1448 |
 | 30 fps | 9590 | 6279 | -3311 | -3439 a -3183 |
 
 **La medida de carga lo confirma.** A es el ejecutable sin el cambio y B el que lo lleva, con `tools/load_measure.py A B --mode warm --boots 1` a 60 fps. B pasa la prueba de viaje. Datos en `build/loads/p33/ab2` (#33).
 
-| Espera total | A (ms) | B (ms) |
+| Carga a control | A (ms) | B (ms) |
 |---|---|---|
 | Continuar | 5519 | 3600 |
 | Viaje, segunda vuelta, media de 4 | 4564 | 4547 |
@@ -67,7 +67,7 @@ Cada una usa `tools/load_measure.py --mode warm --boots 3` con el mismo ejecutab
 
 **Sin tope** (B con `frame_rate = 0`). Datos en `build/loads/tope-fps` (#3).
 
-| Espera total | 60 fps (ms) | Sin tope (ms) | Diferencia (ms) | Intervalo |
+| Carga a control | 60 fps (ms) | Sin tope (ms) | Diferencia (ms) | Intervalo |
 |---|---|---|---|---|
 | Continuar | 7248 | 4621 | -2627 | -2665 a -2579 |
 | Primera vuelta | 8305 | 14702 | +6398 | +6018 a +6673 |
@@ -75,7 +75,7 @@ Cada una usa `tools/load_measure.py --mode warm --boots 3` con el mismo ejecutab
 
 **30 fps** (B con `frame_rate = 30`). Datos en `build/loads/tope-30` (#15).
 
-| Espera total | 60 fps (ms) | 30 fps (ms) | Diferencia (ms) | Intervalo |
+| Carga a control | 60 fps (ms) | 30 fps (ms) | Diferencia (ms) | Intervalo |
 |---|---|---|---|---|
 | Continuar | 7500 | 11967 | +4467 | +3714 a +4900 |
 | Primera vuelta | 8329 | 9333 | +1004 | +883 a +1129 |
@@ -83,7 +83,7 @@ Cada una usa `tools/load_measure.py --mode warm --boots 3` con el mismo ejecutab
 
 **Sin fichas de núcleo** (A y B con `SAVAGEWIND_CORES=0`, B además con `frame_rate = 0`). `core_wait` vale 0 en las 54 cargas. Datos en `build/loads/sin-fichas` (#15).
 
-| Espera total | 60 fps (ms) | Sin tope (ms) | Diferencia (ms) | Intervalo |
+| Carga a control | 60 fps (ms) | Sin tope (ms) | Diferencia (ms) | Intervalo |
 |---|---|---|---|---|
 | Continuar | 7064 | 4106 | -2958 | -3738 a -2532 |
 | Primera vuelta | 7812 | 13830 | +6018 | +5735 a +6246 |

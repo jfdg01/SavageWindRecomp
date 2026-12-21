@@ -30,12 +30,12 @@ _Evita_: rol, tipo de hilo
 
 ## La carga
 
-**Espera total**:
+**Carga a control**:
 El tiempo desde que el jugador pide una carga hasta que controla a Link.
-_Evita_: tiempo de carga
+_Evita_: tiempo de carga, espera total
 
 **Pantalla de carga**:
-La parte de la espera total en la que el juego tapa el mundo, con su consejo o en negro.
+La parte de la carga a control en la que el juego tapa el mundo, con su consejo o en negro.
 _Evita_: tiempo de carga
 
 **Spinner de carga**:
@@ -51,7 +51,7 @@ Un archivo que el juego lee entero dos veces en la misma carga.
 _Evita_: lectura de más, lectura repetida
 
 **Viaje instantáneo**:
-Un viaje rápido en el que el jugador cierra el mapa y ya controla a Link en el destino. Su espera total es solo el trabajo de cargar el destino, sin fundidos ni animaciones.
+Un viaje rápido en el que el jugador cierra el mapa y ya controla a Link en el destino. Su carga a control es solo el trabajo de cargar el destino, sin fundidos ni animaciones.
 _Evita_: teletransporte instantáneo, carga instantánea
 
 **Medida de carga**:

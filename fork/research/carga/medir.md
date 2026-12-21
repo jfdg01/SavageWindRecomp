@@ -7,7 +7,7 @@
 - **`travel` vale por un viaje desde el mapa**: con la caché igual, lee los mismos MB. `goto`, `tp` y `teleport` no pasan por la pantalla de carga.
 - **Los contadores de la carga no cuestan fps en el juego.**
 - **La medida carga siempre a las 12:00 y con cielo despejado.** Una carga de noche o con lluvia queda sin medir.
-- **La ventana visible y el dispositivo de audio no tienen un efecto claro en la espera total.** Un arranque por versión da menos de 100 ms de diferencia media en la segunda vuelta. La medida corre con la ventana oculta.
+- **La ventana visible y el dispositivo de audio no tienen un efecto claro en la carga a control.** Un arranque por versión da menos de 100 ms de diferencia media en la segunda vuelta. La medida corre con la ventana oculta.
 
 ## Lo que engaña en una traza
 

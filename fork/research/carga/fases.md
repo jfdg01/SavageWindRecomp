@@ -29,7 +29,7 @@ Una máquina de 27 pasos en el hilo principal (`7000c3fce4`, con el paso en `0x7
 
 A es el commit `4f5bce2` con un log de diagnóstico. B es el mismo ejecutable con `RE17_CUT=1`, que apaga el bit en cuanto el negro está arriba. `tools/load_measure.py --mode warm --boots 3 A B`. Datos en `build/loads/silencio-60`, y el parche en `build/loads/silencio-diagnostico/diagnostico.patch` (#17).
 
-| Espera total a 60 fps | A (ms) | B (ms) | Diferencia (ms) | Intervalo |
+| Carga a control a 60 fps | A (ms) | B (ms) | Diferencia (ms) | Intervalo |
 |---|---|---|---|---|
 | Continuar | 7943 | 7461 | -482 | -512 a -446 |
 | Primera vuelta | 8368 | 5575 | -2794 | -2847 a -2740 |
@@ -39,7 +39,7 @@ El veredicto del script es "mejor". El log confirma que B apagó el bit en las 2
 
 **Sin tope no hay intervalo**: la medida se cortó con un arranque de A y dos de B. Son medias, en `build/loads/silencio-sin-tope`. B apagó el bit en las 18 cargas.
 
-| Espera total sin tope | A (ms) | B (ms) |
+| Carga a control sin tope | A (ms) | B (ms) |
 |---|---|---|
 | Continuar | 5453 | 4965 |
 | Primera vuelta | 15020 | 4741 |
@@ -63,7 +63,7 @@ Una ejecución por caso, con 13 viajes a 60 fps y sin tope, y 4 a 30 y a 120 fps
 
 A es el commit `7089742`. B es el mismo con los parches `travel_sound_wait` y `travel_black` de `tools/patches.py`. Una pasada por versión a 60 fps, sin intervalo: orienta, y no decide. La pasada de viajes de A corrió con otra carga en la máquina. Datos en `build/loads/sin-espera`.
 
-| Espera total a 60 fps | A (ms) | B (ms) |
+| Carga a control a 60 fps | A (ms) | B (ms) |
 |---|---|---|
 | Continuar | 7951 | 6484 |
 | Seis viajes | 7673–9336 | 4219–5401 |
@@ -84,11 +84,11 @@ A es el commit `56fbd20`. B es el mismo con `respawn_fade_skip` de `runtime/hle/
 | A 60 fps | A (ms) | B (ms) |
 |---|---|---|
 | Continuar, del fin de la pantalla de carga al control (`after_ms`) | 1000 | 33 |
-| Continuar, espera total | 6489 | 5516 |
+| Continuar, carga a control | 6489 | 5516 |
 | Muerte, del fin de la pantalla de carga al control (`after_ms`) | 1292 | 33 |
-| Muerte, espera total | 4376 | 3068 |
-| Primer viaje, espera total | 4632 | 4602 |
-| Segundo viaje, espera total | 4281 | 4225 |
+| Muerte, carga a control | 4376 | 3068 |
+| Primer viaje, carga a control | 4632 | 4602 |
+| Segundo viaje, carga a control | 4281 | 4225 |
 
 - **El animador de la bajada es otro que el de la subida.** Cuelga de `+0x68` del layout, y el de la subida de `+0x60`.
 - **La velocidad se escribe solo mientras no vale 0.** El juego la pone a 0 al llegar al final. Una escritura en cada frame quita el negro, pero la pantalla sigue ~1 s en "bajando" y `after_ms` no cambia.
@@ -101,7 +101,7 @@ Sin medir: otros fps, y cargar una partida desde el menú de pausa.
 
 - **Con `black_loads` a 1, cada fundido dura 200 ms, de entrada y de salida, a 30, 60 y 120 fps.** Vale para Continuar, el viaje y la muerte. Lo dice la línea `[load] black fades` del log.
 - **El ajuste a 1 cuesta unos 215 ms por viaje**, el fundido de entrada. Continuar cuesta unos 350 ms.
-- **Con el ajuste a 0, el commit `31a2782` no cambia la espera total.**
+- **Con el ajuste a 0, el commit `31a2782` no cambia la carga a control.**
 
 ### Los fundidos
 
