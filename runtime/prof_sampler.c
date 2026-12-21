@@ -60,19 +60,13 @@ static bool in_image(uintptr_t a) {
     return false;
 }
 
-// A thread's TEB, looked up once per thread: its NT_TIB says where its stack is (StackBase, the top, and StackLimit,
-// how far down it is committed; the guard page lies below that).
 typedef LONG (NTAPI *QueryThread)(HANDLE, int, void *, ULONG, ULONG *);
-static struct { HANDLE h; NT_TIB *tib; } tibs[MAX_THREADS * 2];
-static int ntibs;
-static NT_TIB *thread_tib(HANDLE h) {
-    for (int i = 0; i < ntibs; i++) if (tibs[i].h == h) return tibs[i].tib;
+bool prof_thread_tib(HANDLE h, NT_TIB *tib) {
     static QueryThread q;
     if (!q) q = (QueryThread)(void *)GetProcAddress(GetModuleHandleA("ntdll.dll"), "NtQueryInformationThread");
     struct { LONG status; void *teb; uintptr_t pid, tid, affinity; LONG prio, base; } tbi;  // THREAD_BASIC_INFORMATION
-    NT_TIB *tib = q && q(h, 0, &tbi, sizeof tbi, NULL) >= 0 ? tbi.teb : NULL;
-    if (ntibs < MAX_THREADS * 2) tibs[ntibs].h = h, tibs[ntibs++].tib = tib;
-    return tib;
+    return q && q(h, 0, &tbi, sizeof tbi, NULL) >= 0 && tbi.teb &&
+           ReadProcessMemory(GetCurrentProcess(), tbi.teb, tib, sizeof *tib, NULL);
 }
 
 // Walks the stack of a suspended thread. The thread can be anywhere (a prologue, a system call, a driver's own code),
@@ -82,9 +76,10 @@ static NT_TIB *thread_tib(HANDLE h) {
 static int unwind(HANDLE h, CONTEXT *ctx, uint64_t *pc) {
     volatile int d = 0;
     __try {
-        NT_TIB *tib = thread_tib(h);
-        DWORD64 rsp0 = ctx->Rsp, top = tib ? (DWORD64)(uintptr_t)tib->StackBase : 0;
-        if (!tib || rsp0 < (DWORD64)(uintptr_t)tib->StackLimit) top = 0;  // (not on its own stack: the leaf only)
+        NT_TIB tib;
+        bool own = prof_thread_tib(h, &tib);
+        DWORD64 rsp0 = ctx->Rsp, top = own ? (DWORD64)(uintptr_t)tib.StackBase : 0;
+        if (!own || rsp0 < (DWORD64)(uintptr_t)tib.StackLimit) top = 0;  // (not on its own stack: the leaf only)
         size_t len = top > rsp0 ? (size_t)(top - rsp0 < STACK_COPY ? top - rsp0 : STACK_COPY) : 0;
         DWORD64 lo = (DWORD64)(uintptr_t)stack_copy, hi = lo + len, delta = lo - rsp0;
         if (len) memcpy(stack_copy, (void *)(uintptr_t)rsp0, len);
@@ -120,7 +115,6 @@ static void *sampler_main(void *arg) {
     (void)arg;
     prof_thread_name("sampler");
     images_list();  // (before any thread is suspended: listing them then could wait on a suspended thread's loader lock)
-    ntibs = 0;  // (a handle can name another thread since the last capture)
     pthread_t host[MAX_THREADS];
     uint32_t handle[MAX_THREADS];
     uint64_t entry[MAX_THREADS];

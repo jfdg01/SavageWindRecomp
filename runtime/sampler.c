@@ -55,20 +55,7 @@ static bool in_image(uintptr_t a) {
     return false;
 }
 
-// A thread's TEB, looked up once per thread: its NT_TIB says where its stack is (StackBase, the top, and StackLimit,
-// how far down it is committed; the guard page lies below that).
-typedef LONG (NTAPI *QueryThread)(HANDLE, int, void *, ULONG, ULONG *);
-static struct { HANDLE h; NT_TIB *tib; } tibs[MAX_THREADS * 2];
-static int ntibs;
-static NT_TIB *thread_tib(HANDLE h) {
-    for (int i = 0; i < ntibs; i++) if (tibs[i].h == h) return tibs[i].tib;
-    static QueryThread q;
-    if (!q) q = (QueryThread)(void *)GetProcAddress(GetModuleHandleA("ntdll.dll"), "NtQueryInformationThread");
-    struct { LONG status; void *teb; uintptr_t pid, tid, affinity; LONG prio, base; } tbi;  // THREAD_BASIC_INFORMATION
-    NT_TIB *tib = q && q(h, 0, &tbi, sizeof tbi, NULL) >= 0 ? tbi.teb : NULL;
-    if (ntibs < MAX_THREADS * 2) tibs[ntibs].h = h, tibs[ntibs++].tib = tib;
-    return tib;
-}
+extern bool prof_thread_tib(HANDLE h, NT_TIB *tib);
 
 static void *sampler_main(void *arg) {
     (void)arg;
@@ -78,7 +65,6 @@ static void *sampler_main(void *arg) {
     uint64_t *buf = malloc(cap * sizeof *buf);
     if (!buf) { atomic_store(&sample_state, SAMPLE_MEMORY_ERROR); return NULL; }
     images_list();
-    ntibs = 0;  // (a handle can name another thread since the last capture)
     atomic_store(&sample_state, SAMPLE_SAMPLING);
     pthread_t host[MAX_THREADS];
     uint32_t handle[MAX_THREADS];
@@ -108,9 +94,10 @@ static void *sampler_main(void *arg) {
                 // The unwind runs on a copy of the stack (from rsp up, at most STACK_COPY bytes), with rsp and the
                 // frame register moved into it: RtlVirtualUnwind then reads nothing but the copy, whatever state the
                 // thread was caught in (a bad rsp or frame register made it fault and took the game down).
-                NT_TIB *tib = thread_tib(h);
-                DWORD64 rsp0 = ctx.Rsp, top = tib ? (DWORD64)(uintptr_t)tib->StackBase : 0;
-                if (!tib || rsp0 < (DWORD64)(uintptr_t)tib->StackLimit) top = 0;  // (not on its own stack: the leaf only)
+                NT_TIB tib;
+                bool own = prof_thread_tib(h, &tib);
+                DWORD64 rsp0 = ctx.Rsp, top = own ? (DWORD64)(uintptr_t)tib.StackBase : 0;
+                if (!own || rsp0 < (DWORD64)(uintptr_t)tib.StackLimit) top = 0;  // (not on its own stack: the leaf only)
                 size_t len = top > rsp0 ? (size_t)(top - rsp0 < STACK_COPY ? top - rsp0 : STACK_COPY) : 0;
                 DWORD64 lo = (DWORD64)(uintptr_t)stack_copy, hi = lo + len, delta = lo - rsp0;
                 if (len) memcpy(stack_copy, (void *)(uintptr_t)rsp0, len);
@@ -232,9 +219,10 @@ int sampler_thread_where(pthread_t host, char *out, size_t n) {
     memset(&ctx, 0, sizeof ctx);
     ctx.ContextFlags = CONTEXT_FULL;
     if (GetThreadContext(h, &ctx)) {  // (as sampler_main: the unwind reads only a copy of the stack)
-        NT_TIB *tib = thread_tib(h);
-        DWORD64 rsp0 = ctx.Rsp, top = tib ? (DWORD64)(uintptr_t)tib->StackBase : 0;
-        if (!tib || rsp0 < (DWORD64)(uintptr_t)tib->StackLimit) top = 0;
+        NT_TIB tib;
+        bool own = prof_thread_tib(h, &tib);
+        DWORD64 rsp0 = ctx.Rsp, top = own ? (DWORD64)(uintptr_t)tib.StackBase : 0;
+        if (!own || rsp0 < (DWORD64)(uintptr_t)tib.StackLimit) top = 0;
         size_t len = top > rsp0 ? (size_t)(top - rsp0 < (64u << 10) ? top - rsp0 : (64u << 10)) : 0;
         DWORD64 lo = (DWORD64)(uintptr_t)copy, hi = lo + len, delta = lo - rsp0;
         if (len) memcpy(copy, (void *)(uintptr_t)rsp0, len);
