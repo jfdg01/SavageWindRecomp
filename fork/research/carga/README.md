@@ -7,6 +7,7 @@ Lo comprobado sobre la carga a control, para no medirlo dos veces. Los términos
 - [`lecturas.md`](lecturas.md): el disco, Yaz0 y los archivos leídos dos veces.
 - [`recortes.md`](recortes.md): cuánto baja un viaje cada versión de `load_fast`, qué queda y qué se descartó.
 - [`tras-el-control.md`](tras-el-control.md): los parones justo después de una carga, y cuáles no son del juego.
+- [`gpu-integrada.md`](gpu-integrada.md): cuánto tarda un viaje en un portátil con Windows, el tope de fps en el negro y el coste de Defender.
 - [`medir.md`](medir.md): cuánto ruido tiene la medida, qué engaña y qué variables deja libres.
 
 ## Las condiciones de los datos
