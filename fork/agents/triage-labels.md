@@ -4,8 +4,8 @@ Las skills hablan de cinco roles de triage. Esta tabla da la etiqueta de cada ro
 
 | Rol en mattpocock/skills | Etiqueta en este repo | Significado                                   |
 | ------------------------ | --------------------- | --------------------------------------------- |
-| `needs-triage`           | `needs-triage`        | El dueño tiene que evaluar la issue           |
-| `needs-info`             | `needs-info`          | Espera más información de quien la abrió      |
+| `needs-triage`           | `needs-info`          | Falta algo que solo sabe el dueño             |
+| `needs-info`             | `needs-info`          | Falta algo que solo sabe el dueño             |
 | `ready-for-agent`        | `ready-for-agent`     | Especificada del todo, lista para un agente   |
 | `ready-for-human`        | `ready-for-human`     | Necesita una implementación humana            |
 | `wontfix`                | `wontfix`             | No se hará                                    |
