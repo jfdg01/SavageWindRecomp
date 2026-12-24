@@ -1625,6 +1625,21 @@ static const char *builtin_src(const char *name, int *stage) {
         return "#version 450\n" GRADE_BODY;
 #undef GRADE_BODY
     }
+    if (!strcmp(name, "grade_bake.frag")) {
+        *stage = STAGE_FRAGMENT;
+        return "#version 450\n"
+               "layout(set = 0, binding = 0) uniform sampler2D t;\n"
+               "layout(set = 0, binding = 1) uniform sampler3D t1;\n"
+               "layout(push_constant) uniform P { vec4 g; vec4 a; vec4 dmin; vec4 dscale; } pc;\n"
+               "layout(location = 0) out vec4 o;\n"
+               "void main() {\n"
+               "  vec4 s = texelFetch(t, ivec2(gl_FragCoord.xy), 0);\n"
+               "  vec3 c = s.rgb * pc.g.rgb;\n"
+               "  c = max(mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, pc.a.x), 0.0);\n"
+               "  vec3 q = textureLod(t1, sqrt(min(c, 1.0)) * (63.0 / 64.0) + 0.5 / 64.0, 0.0).rgb;\n"
+               "  o = vec4(q * q + max(c - 1.0, 0.0), s.a);\n"
+               "}\n";
+    }
     // Frame generation's camera motion vectors (exec.c vk_fg_generate): the 3D scene's depth at each pixel back to
     // NDC, through m (the previous frame's view-projection x this one's inverse) to where that point was, as a uv
     // offset (previous - this). b = depth size, the rows' direction in NDC (+1: row 0 at the bottom), 1 when the depth

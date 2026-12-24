@@ -10658,6 +10658,42 @@ static VkImageView post_process(VkCommandBuffer cb, TexBackend *b, double ow_d, 
     return v;
 }
 
+static void grade_table_upload(TexBackend *t, uint32_t m, const float *rgb) {
+    if (t->image && t->width != m) {
+        vk_views_forget(t);
+        vk_defer_image(t->image, t->mem);
+        t->image = VK_NULL_HANDLE, t->mem = VK_NULL_HANDLE;
+    }
+    if (!t->image) {
+        VkImageCreateInfo ci = {.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, .imageType = VK_IMAGE_TYPE_3D,
+                                .format = VK_FORMAT_R16G16B16A16_SFLOAT, .extent = {m, m, m}, .mipLevels = 1,
+                                .arrayLayers = 1, .samples = VK_SAMPLE_COUNT_1_BIT, .tiling = VK_IMAGE_TILING_OPTIMAL,
+                                .usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT};
+        VmaAllocationCreateInfo ai = {.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE};
+        VK_CHECK(vmaCreateImage(g_vk.vma, &ci, &ai, &t->image, &t->mem, NULL));
+        t->format = ci.format; t->width = t->height = t->depth = m; t->layers = 1; t->levels = 1;
+        t->samples = 1; t->aspect = VK_IMAGE_ASPECT_COLOR_BIT; t->base_type = VK_IMAGE_VIEW_TYPE_3D;
+        vk_image_init_layout(vk_upload_cmd(), t->image, t->aspect);
+    }
+    size_t texels = (size_t)m * m * m;
+    VkSpan sp = vk_transient(texels * 8, 16);
+    uint16_t *h = (uint16_t *)sp.ptr;
+    for (size_t i = 0; i < texels; i++) {
+        for (int c = 0; c < 4; c++) {
+            _Float16 v = (_Float16)(c < 3 ? rgb[i * 3 + c] : 1.0f);
+            memcpy(&h[i * 4 + c], &v, 2);
+        }
+    }
+    // (the upload buffer: it runs before the submission's passes, and the LUT is first read inside one, the
+    // scene's last draw: copies and their barriers can't be recorded in a pass)
+    VkCommandBuffer cb = vk_upload_cmd();
+    vk_full_barrier(cb);
+    VkBufferImageCopy c = {.bufferOffset = sp.off, .imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
+                           .imageExtent = {m, m, m}};
+    rec_CmdCopyBufferToImage(cb, sp.buf, t->image, VK_IMAGE_LAYOUT_GENERAL, 1, &c);
+    vk_full_barrier(cb);
+}
+
 // ---- Colour grading (Video > Colour; runtime/color_grade.h): the LUT the settings name as a 3D texture (RGBA16F, n^3),
 // read again when the setting changes. NULL: none, or its file couldn't be read (logged once per change).
 static VkImageView grade_lut(int *n, float dmin[3], float dscale[3]) {
@@ -10671,40 +10707,7 @@ static VkImageView grade_lut(int *n, float dmin[3], float dscale[3]) {
         ok = false;
         ColorLut *l = color_lut_load(loaded);
         if (l) {
-            uint32_t m = (uint32_t)l->n;
-            if (t.image && t.width != m) {
-                vk_views_forget(&t);
-                vk_defer_image(t.image, t.mem);
-                t.image = VK_NULL_HANDLE, t.mem = VK_NULL_HANDLE;
-            }
-            if (!t.image) {
-                VkImageCreateInfo ci = {.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, .imageType = VK_IMAGE_TYPE_3D,
-                                        .format = VK_FORMAT_R16G16B16A16_SFLOAT, .extent = {m, m, m}, .mipLevels = 1,
-                                        .arrayLayers = 1, .samples = VK_SAMPLE_COUNT_1_BIT, .tiling = VK_IMAGE_TILING_OPTIMAL,
-                                        .usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT};
-                VmaAllocationCreateInfo ai = {.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE};
-                VK_CHECK(vmaCreateImage(g_vk.vma, &ci, &ai, &t.image, &t.mem, NULL));
-                t.format = ci.format; t.width = t.height = t.depth = m; t.layers = 1; t.levels = 1;
-                t.samples = 1; t.aspect = VK_IMAGE_ASPECT_COLOR_BIT; t.base_type = VK_IMAGE_VIEW_TYPE_3D;
-                vk_image_init_layout(vk_upload_cmd(), t.image, t.aspect);
-            }
-            size_t texels = (size_t)m * m * m;
-            VkSpan sp = vk_transient(texels * 8, 16);
-            uint16_t *h = (uint16_t *)sp.ptr;
-            for (size_t i = 0; i < texels; i++) {
-                for (int c = 0; c < 4; c++) {
-                    _Float16 v = (_Float16)(c < 3 ? l->rgb[i * 3 + c] : 1.0f);
-                    memcpy(&h[i * 4 + c], &v, 2);
-                }
-            }
-            // (the upload buffer: it runs before the submission's passes, and the LUT is first read inside one, the
-            // scene's last draw: copies and their barriers can't be recorded in a pass)
-            VkCommandBuffer cb = vk_upload_cmd();
-            vk_full_barrier(cb);
-            VkBufferImageCopy c = {.bufferOffset = sp.off, .imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
-                                   .imageExtent = {m, m, m}};
-            rec_CmdCopyBufferToImage(cb, sp.buf, t.image, VK_IMAGE_LAYOUT_GENERAL, 1, &c);
-            vk_full_barrier(cb);
+            grade_table_upload(&t, (uint32_t)l->n, l->rgb);
             size = l->n;
             for (int i = 0; i < 3; i++) lo[i] = l->dmin[i], sc[i] = 1 / (l->dmax[i] - l->dmin[i]);
             ok = true;
@@ -10716,6 +10719,64 @@ static VkImageView grade_lut(int *n, float dmin[3], float dscale[3]) {
     if (!ok) return VK_NULL_HANDLE;
     *n = size;
     memcpy(dmin, lo, sizeof lo), memcpy(dscale, sc, sizeof sc);
+    static const VkComponentMapping id = {0};
+    return vk_image_view(&t, VK_IMAGE_VIEW_TYPE_3D, t.format, 0, 1, 0, 1, id, VK_IMAGE_ASPECT_COLOR_BIT);
+}
+
+enum { GRADE_BAKE_N = 64 };
+static float grade_enc(float c) { return c < 0.0031308f ? c * 12.92f : 1.055f * powf(c, 1 / 2.4f) - 0.055f; }
+static float grade_dec(float c) { return c < 0.04045f ? c / 12.92f : powf((c + 0.055f) / 1.055f, 2.4f); }
+
+static void grade_lut_sample(const ColorLut *l, const float x[3], float out[3]) {
+    int lo[3], step[3] = {1, l->n, l->n * l->n};
+    float f[3];
+    for (int i = 0; i < 3; i++) {
+        float u = (x[i] - l->dmin[i]) / (l->dmax[i] - l->dmin[i]);
+        u = (u < 0 ? 0 : u > 1 ? 1 : u) * (float)(l->n - 1);
+        lo[i] = (int)u < l->n - 2 ? (int)u : l->n - 2;
+        f[i] = u - (float)lo[i];
+    }
+    out[0] = out[1] = out[2] = 0;
+    for (int k = 0; k < 8; k++) {
+        float w = 1;
+        int at = 0;
+        for (int i = 0; i < 3; i++) {
+            int up = k >> i & 1;
+            w *= up ? f[i] : 1 - f[i];
+            at += (lo[i] + up) * step[i];
+        }
+        for (int c = 0; c < 3; c++) out[c] += w * l->rgb[at * 3 + c];
+    }
+}
+
+static VkImageView grade_baked(const ColorGrade *g) {
+    static TexBackend t;
+    static char lut[sizeof g_settings.color_lut];
+    static float contrast, strength;
+    const char *want = g->lut_strength > 0 ? g_settings.color_lut : "";
+    if (!t.image || strcmp(lut, want) || contrast != g->contrast || strength != g->lut_strength) {
+        snprintf(lut, sizeof lut, "%s", want);
+        contrast = g->contrast, strength = g->lut_strength;
+        enum { N = GRADE_BAKE_N };
+        float *rgb = malloc((size_t)N * N * N * 3 * sizeof *rgb), axis[N];
+        if (!rgb) return VK_NULL_HANDLE;
+        ColorLut *l = lut[0] ? color_lut_load(lut) : NULL;
+        for (int i = 0; i < N; i++) {
+            float c = (float)i / (N - 1), x = grade_enc(c * c);
+            axis[i] = x < 0.5f ? 0.5f * powf(2 * x, contrast) : 1 - 0.5f * powf(fmaxf(2 - 2 * x, 0), contrast);
+        }
+        for (int i = 0; i < N * N * N; i++) {
+            float x[3] = {axis[i % N], axis[i / N % N], axis[i / N / N]}, y[3];
+            if (l) grade_lut_sample(l, x, y);
+            for (int c = 0; c < 3; c++) {
+                float v = l ? x[c] + (fminf(fmaxf(y[c], 0), 1) - x[c]) * strength : x[c];
+                rgb[i * 3 + c] = sqrtf(fmaxf(grade_dec(v), 0));
+            }
+        }
+        if (l) color_lut_free(l);
+        grade_table_upload(&t, N, rgb);
+        free(rgb);
+    }
     static const VkComponentMapping id = {0};
     return vk_image_view(&t, VK_IMAGE_VIEW_TYPE_3D, t.format, 0, 1, 0, 1, id, VK_IMAGE_ASPECT_COLOR_BIT);
 }
@@ -10743,7 +10804,7 @@ static bool freecam_hud_drop(Prog *pr, CmdRec *r) {
 
 // The grading the settings ask for, as grade.frag's push constants, and the LUT's view (or NULL). false: nothing to do
 // (every setting neutral, or SAVAGEWIND_SCENE_GRADE=0): the pass doesn't run.
-static bool grade_wanted(VkImageView *lut, float pc[16]) {
+static bool grade_wanted(VkImageView *lut, float pc[16], bool *baked) {
     *lut = VK_NULL_HANDLE;
     static int off = -1;
     if (off < 0) off = getenv("SAVAGEWIND_SCENE_GRADE") && !atoi(getenv("SAVAGEWIND_SCENE_GRADE"));
@@ -10751,7 +10812,8 @@ static bool grade_wanted(VkImageView *lut, float pc[16]) {
     if (off || !color_grade_get(&g)) return false;
     int n = 0;
     float dmin[3] = {0, 0, 0}, dscale[3] = {1, 1, 1};
-    if (g.lut_strength > 0) *lut = grade_lut(&n, dmin, dscale);
+    *baked = OPT_ON(GRADE_BAKE) && (g.lut_strength > 0 || g.contrast != 1) && (*lut = grade_baked(&g));
+    if (!*baked && g.lut_strength > 0) *lut = grade_lut(&n, dmin, dscale);
     if (!*lut) g.lut_strength = 0;
     float p[16] = {g.gain[0], g.gain[1], g.gain[2], g.contrast, g.saturation, g.lut_strength, (float)n, 0,
                    dmin[0], dmin[1], dmin[2], 0, dscale[0], dscale[1], dscale[2], 0};
@@ -10922,10 +10984,10 @@ static void scene_post(Prog *pr, CmdRec *r) {
     static uint64_t grade_frame = ~0ull;
     static VkImageView lut;
     static float gpc[16];
-    static bool grade;
+    static bool grade, baked;
     if (grade_frame != renderer_present_count()) {
         grade_frame = renderer_present_count();
-        grade = grade_wanted(&lut, gpc);
+        grade = grade_wanted(&lut, gpc, &baked);
     }
     bool mirror = rt_mirror();
     bool fsr3 = fsr_on && rt_fsr3() && mvec_enabled();  // (FSR 3 / 4: their own sharpening, RCAS, in place of CAS)
@@ -10987,7 +11049,7 @@ static void scene_post(Prog *pr, CmdRec *r) {
             TexBackend *g = post_image(32, w, h, b->format);
             VkImageView gi[3] = {src, lut};
             gp_mark(cb, "colour grading%s", lut ? " + LUT" : "");
-            post_pass_pc(cb, lut ? "grade_lut.frag" : "grade.frag", gi, lut ? 2 : 1, g, gpc, sizeof gpc, false);
+            post_pass_pc(cb, baked ? "grade_bake.frag" : lut ? "grade_lut.frag" : "grade.frag", gi, lut ? 2 : 1, g, gpc, sizeof gpc, false);
             src = post_view(g);
             out = in = g;
         }
