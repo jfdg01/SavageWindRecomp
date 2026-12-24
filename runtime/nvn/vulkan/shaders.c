@@ -1637,10 +1637,33 @@ static const char *builtin_src(const char *name, int *stage) {
                "  vec2 uv = gl_FragCoord.xy / pc.b.xy;\n"
                "  vec2 p = uv - textureLod(mv, uv, 0.0).xy * pc.a.xy;\n"
                "  p = uv - textureLod(mv, p, 0.0).xy * pc.a.xy;\n"
+               "  p = 1.0 - abs(1.0 - abs(p));\n"
                "  vec4 f = texelFetch(full, ivec2(gl_FragCoord.xy), 0);\n"
                "  vec3 d = abs(f.rgb - texelFetch(scene, ivec2(gl_FragCoord.xy), 0).rgb);\n"
                "  float hud = smoothstep(0.01, 0.06, max(d.r, max(d.g, d.b)));\n"
                "  o = vec4(mix(textureLod(scene, p, 0.0).rgb, f.rgb, hud), 1.0);\n"
+               "}\n";
+    }
+    if (!strcmp(name, "fg_warp_aa.frag")) {
+        *stage = STAGE_FRAGMENT;
+        return "#version 450\n"
+               "layout(set = 0, binding = 0) uniform sampler2D scene;\n"
+               "layout(set = 0, binding = 1) uniform sampler2D full;\n"
+               "layout(set = 0, binding = 2) uniform sampler2D mv;\n"
+               "layout(set = 0, binding = 3) uniform sampler2D smooth_full;\n"
+               "layout(push_constant) uniform P { vec4 a; vec4 b; } pc;\n"
+               "layout(location = 0) out vec4 o;\n"
+               "float hud(vec3 d) { d = abs(d); return smoothstep(0.01, 0.06, max(d.r, max(d.g, d.b))); }\n"
+               "void main() {\n"
+               "  ivec2 i = ivec2(gl_FragCoord.xy);\n"
+               "  vec2 uv = gl_FragCoord.xy / pc.b.xy;\n"
+               "  vec2 p = uv - textureLod(mv, uv, 0.0).xy * pc.a.xy;\n"
+               "  p = uv - textureLod(mv, p, 0.0).xy * pc.a.xy;\n"
+               "  p = 1.0 - abs(1.0 - abs(p));\n"
+               "  vec3 s = textureLod(scene, p, 0.0).rgb;\n"
+               "  vec3 moved = mix(textureLod(smooth_full, p, 0.0).rgb, s, hud(textureLod(full, p, 0.0).rgb - s));\n"
+               "  float here = hud(texelFetch(full, i, 0).rgb - texelFetch(scene, i, 0).rgb);\n"
+               "  o = vec4(mix(moved, texelFetch(smooth_full, i, 0).rgb, here), 1.0);\n"
                "}\n";
     }
     if (!strcmp(name, "up_one.frag")) {

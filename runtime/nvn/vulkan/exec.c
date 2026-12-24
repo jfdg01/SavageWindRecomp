@@ -10241,7 +10241,7 @@ static VkImageView raw_view(TexBackend *b) {
 // ---- post passes (Video tab "Anti-aliasing" / "Upscaler"): SMAA 1x at the game image's size, then AMD FSR 1 (EASU
 // upscale to the image's size in the window, RCAS sharpen) when it is smaller than its place in the window, as
 // metal.m does with MetalFX. Each pass: a fullscreen triangle into an RGBA8 image (gamma-encoded, like the input);
-// up to three inputs (bindings 0-2), sampled linear / clamp.
+// up to four inputs (bindings 0-3), sampled linear / clamp.
 static VkPipelineLayout post_layout;
 static VkDescriptorSetLayout post_set_layout;
 
@@ -10249,10 +10249,10 @@ static VkPipeline post_pipeline(const char *fs, VkFormat fmt) {
     static struct { const char *fs; VkFormat f; VkPipeline p; } cache[32];
     for (int i = 0; i < 32; i++) if (cache[i].p && cache[i].fs == fs && cache[i].f == fmt) return cache[i].p;
     if (!post_layout) {
-        VkDescriptorSetLayoutBinding b[3];
-        for (uint32_t i = 0; i < 3; i++)
+        VkDescriptorSetLayoutBinding b[4];
+        for (uint32_t i = 0; i < 4; i++)
             b[i] = (VkDescriptorSetLayoutBinding){i, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL};
-        VkDescriptorSetLayoutCreateInfo li = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .bindingCount = 3, .pBindings = b};
+        VkDescriptorSetLayoutCreateInfo li = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .bindingCount = 4, .pBindings = b};
         VK_CHECK(vkCreateDescriptorSetLayout(g_vk.dev, &li, NULL, &post_set_layout));
         VkPushConstantRange r = {VK_SHADER_STAGE_FRAGMENT_BIT, 0, 128};  // (32 bytes, or up to 128: post_pass_pc; fg_mv.frag 112)
         VkPipelineLayoutCreateInfo ci = {.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, .setLayoutCount = 1,
@@ -10515,8 +10515,8 @@ static VkImageView smaa_lut(int i) {
 static void post_draw(VkCommandBuffer cb, VkPipeline pipe, const VkImageView *srcs, int n, uint32_t dw, uint32_t dh,
                       const float *pc, uint32_t pc_bytes) {
     VkDescriptorSet ds = vk_alloc_set(post_set_layout);
-    VkDescriptorImageInfo ii[3];
-    VkWriteDescriptorSet w[3];
+    VkDescriptorImageInfo ii[4];
+    VkWriteDescriptorSet w[4];
     for (int i = 0; i < n; i++) {
         ii[i] = (VkDescriptorImageInfo){vk_default_sampler(true), srcs[i], VK_IMAGE_LAYOUT_GENERAL};
         w[i] = (VkWriteDescriptorSet){.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = ds, .dstBinding = (uint32_t)i,
@@ -10613,11 +10613,30 @@ static void cpost_pass(VkCommandBuffer cb, const char *cs, const VkImageView *sr
     rec_CmdDispatch(cb, (w + 7) / 8, (h + 7) / 8, 1);
 }
 
+static bool smaa_wanted(void) { return rt_antialias() == AA_SMAA && !rt_temporal_upscaler(); }
+
+static VkImageView smaa_reuse;
+
+static VkImageView smaa_apply(VkCommandBuffer cb, TexBackend *b) {
+    float w = (float)b->width, h = (float)b->height;
+    float m[8] = {1.0f / w, 1.0f / h, w, h};
+    const VkFormat f8 = b->format == VK_FORMAT_R16G16B16A16_SFLOAT ? VK_FORMAT_R16G16B16A16_SFLOAT : VK_FORMAT_R8G8B8A8_UNORM;
+    TexBackend *edges = post_image(0, b->width, b->height, f8), *weights = post_image(1, b->width, b->height, f8);
+    TexBackend *out = post_image(2, b->width, b->height, f8);
+    VkImageView in[1] = {raw_view(b)};
+    post_pass(cb, "smaa_edge.frag", in, 1, edges, m, true);
+    VkImageView wi[3] = {post_view(edges), smaa_lut(0), smaa_lut(1)};
+    post_pass(cb, "smaa_weight.frag", wi, 3, weights, m, true);
+    VkImageView bi[2] = {raw_view(b), post_view(weights)};
+    post_pass(cb, "smaa_blend.frag", bi, 2, out, m, false);
+    return post_view(out);
+}
+
 // The view the present samples: the game image, or its anti-aliased / upscaled version. ow x oh: the whole image's
 // size in the window (its crop is drawn into the viewport).
 static VkImageView post_process(VkCommandBuffer cb, TexBackend *b, double ow_d, double oh_d) {
     VkImageView v = raw_view(b);
-    bool smaa = rt_antialias() == AA_SMAA && !rt_temporal_upscaler();  // (FSR 3 / 4, XeSS, DLSS anti-alias the scene themselves)
+    bool smaa = smaa_wanted();  // (FSR 3 / 4, XeSS, DLSS anti-alias the scene themselves)
     uint32_t ow = (uint32_t)lround(ow_d), oh = (uint32_t)lround(oh_d);
     if (ow > 16384) ow = 16384;
     if (oh > 16384) oh = 16384;
@@ -10628,19 +10647,10 @@ static VkImageView post_process(VkCommandBuffer cb, TexBackend *b, double ow_d, 
     extern void vk_frame_suspend(void);
     extern void vk_frame_resume(void);
     vk_frame_suspend();
-    if (smaa) {  // SMAA 1x: luma edges -> blending weights -> neighbourhood blending
-        float w = (float)b->width, h = (float)b->height;
-        float m[8] = {1.0f / w, 1.0f / h, w, h};
-        const VkFormat f8 = hdr_src ? VK_FORMAT_R16G16B16A16_SFLOAT : VK_FORMAT_R8G8B8A8_UNORM;
-        TexBackend *edges = post_image(0, b->width, b->height, f8), *weights = post_image(1, b->width, b->height, f8);
-        TexBackend *out = post_image(2, b->width, b->height, f8);
-        VkImageView in[3] = {v};
-        post_pass(cb, "smaa_edge.frag", in, 1, edges, m, true);
-        VkImageView wi[3] = {post_view(edges), smaa_lut(0), smaa_lut(1)};
-        post_pass(cb, "smaa_weight.frag", wi, 3, weights, m, true);
-        VkImageView bi[3] = {v, post_view(weights)};
-        post_pass(cb, "smaa_blend.frag", bi, 2, out, m, false);
-        v = post_view(out);
+    if (smaa) {
+        VkImageView done = smaa_reuse;
+        smaa_reuse = VK_NULL_HANDLE;
+        v = done ? done : smaa_apply(cb, b);
     }
     if (fsr) {
         float iw = (float)b->width, ih = (float)b->height;
@@ -11477,10 +11487,11 @@ static struct {
 // At the game's present (device.c), outside the window image's rendering: the frames between the previous one and
 // t (b: its image) into gens[], in order; how many (DLSS: Video > Frame generation multiplier - 1, FSR 3: 1), or 0
 // (not wanted, or this frame lacks what it needs: the next one starts over).
-static struct { TexBackend *out; VkImageView in[3]; float pc[8]; } fg_late;
+static struct { TexBackend *out, *color; VkImageView in[3]; float pc[8]; } fg_late;
 
 int vk_fg_generate(NvnTexture *t, TexBackend *b, TexBackend **gens) {
     fg_late.out = NULL;
+    smaa_reuse = VK_NULL_HANDLE;
     // (the game composites the scene into an image of its own and copies that into the presented one: the same size)
     TexBackend *ob = fg.out_rt ? vk_tex(fg.out_rt, true) : NULL;
     bool same = ob && ob->width == b->width && ob->height == b->height && fg.present_format == unorm_of(b->format);
@@ -11635,6 +11646,7 @@ int vk_fg_generate(NvnTexture *t, TexBackend *b, TexBackend **gens) {
                 if (mirrored) post_pass(cb, "fg_warp.frag", wi, 3, o, wp, false);
                 else {
                     fg_late.out = o;
+                    fg_late.color = color;
                     memcpy(fg_late.in, wi, sizeof wi);
                     memcpy(fg_late.pc, wp, sizeof wp);
                 }
@@ -12189,7 +12201,19 @@ void vk_present_draw(VkCommandBuffer cb, TexBackend *b, float vx, float vy, floa
         float cm[9];
         bool whole = vx == 0 && vy == 0 && vw == (float)b->width && vh == (float)b->height && pv[0] == 0 && pv[4] == 0 &&
                      pv[5] == 0 && pv[6] == 1 && pv[7] == 1;
-        if (whole && rt_antialias() != AA_SMAA && !colour_vision_matrix(cm)) {
+        if (whole && smaa_wanted() && OPT_ON(SMAA_ONCE) && !colour_vision_matrix(cm)) {
+            extern void vk_frame_suspend(void);
+            extern void vk_frame_resume(void);
+            VkPipeline pipe = post_pipeline("fg_warp_aa.frag", vk_frame_format());
+            vk_frame_suspend();
+            smaa_reuse = smaa_apply(cb, fg_late.color);
+            vk_full_barrier(cb);
+            vk_frame_resume();
+            VkImageView in[4] = {fg_late.in[0], fg_late.in[1], fg_late.in[2], smaa_reuse};
+            post_draw(cb, pipe, in, 4, b->width, b->height, fg_late.pc, 32);
+            return;
+        }
+        if (whole && !smaa_wanted() && !colour_vision_matrix(cm)) {
             post_draw(cb, post_pipeline("fg_warp.frag", vk_frame_format()), fg_late.in, 3, b->width, b->height, fg_late.pc, 32);
             return;
         }
