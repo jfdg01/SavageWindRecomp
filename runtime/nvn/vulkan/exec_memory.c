@@ -522,10 +522,10 @@ struct dma_heap_allocation_data {
 // vertex reads use it in place, as they did the import. ARM's Mali blob (RK3588) faults on the import instead
 // (TRANSLATION_FAULT reading it within seconds), so the backing is chosen with SAVAGEWIND_VK_HEAP:
 //   import   the host-pointer import (gmem_import), no backing here (also SAVAGEWIND_VK_HEAP_IMPORT=1)
-//   export   Vulkan memory exported as a dma-buf and mapped over the heap (the default on RADV)
+//   export   Vulkan memory exported as a dma-buf and mapped over the heap (the default on RADV and NVK)
 //   dmaheap  a dma-buf from the kernel's dma-buf heap (SAVAGEWIND_VK_DMA_HEAP: its name, default "system"), mapped over
 //            the heap and imported into Vulkan, as the Mali wrapper ICDs' WSI shares its images
-// Unset: export on RADV and Turnip (which has no host-pointer import: without a backing the shaders' global memory read
+// Unset: export on RADV, NVK and Turnip (the last two have no host-pointer import: without a backing the shaders' global memory read
 // zeros), import elsewhere.
 enum { HEAP_IMPORT, HEAP_EXPORT, HEAP_DMAHEAP };
 
@@ -536,7 +536,7 @@ static int heap_mode(void) {
     if (e && !strcmp(e, "import")) return HEAP_IMPORT;
     if (e && *e) LOG("[vk] SAVAGEWIND_VK_HEAP=%s: not import / export / dmaheap, the default instead\n", e);
     if (getenv("SAVAGEWIND_VK_HEAP_IMPORT")) return HEAP_IMPORT;
-    return g_vk.radv || g_vk.turnip ? HEAP_EXPORT : HEAP_IMPORT;
+    return g_vk.radv || g_vk.turnip || g_vk.nvk ? HEAP_EXPORT : HEAP_IMPORT;
 }
 
 static void heap_unmap(uint64_t size) {  // the heap's addresses back to plain memory (nothing has used them yet)
@@ -563,6 +563,44 @@ static void heap_done(VkBuffer buf, VkDeviceMemory mem, uint64_t size, const cha
     LOG("[vk] guest heap is GPU memory (%s): %llu MB\n", how, (unsigned long long)(size >> 20));
 }
 
+static bool heap_export_piece(PFN_vkGetMemoryFdKHR get_fd, uint64_t at, uint64_t size, uint32_t type, VkBuffer *out_buf, VkDeviceMemory *out_mem) {
+    VkExportMemoryAllocateInfo ex = {.sType = VK_STRUCTURE_TYPE_EXPORT_MEMORY_ALLOCATE_INFO,
+                                     .handleTypes = VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT};
+    VkMemoryAllocateFlagsInfo af;
+    VkMemoryAllocateInfo ai = {.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, .pNext = gmem_alloc_chain(&af, &ex), .allocationSize = size,
+                               .memoryTypeIndex = type};
+    VkDeviceMemory mem;
+    VkResult r = vkAllocateMemory(g_vk.dev, &ai, NULL, &mem);
+    if (r != VK_SUCCESS) { LOG("[vk] guest heap export: allocation failed (%d), imported instead\n", r); return false; }
+    VkMemoryGetFdInfoKHR gi = {.sType = VK_STRUCTURE_TYPE_MEMORY_GET_FD_INFO_KHR, .memory = mem,
+                               .handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT};
+    int fd = -1;
+    if (get_fd(g_vk.dev, &gi, &fd) != VK_SUCCESS || fd < 0) {
+        LOG("[vk] guest heap export: no dma-buf, imported instead\n");
+        vkFreeMemory(g_vk.dev, mem, NULL);
+        return false;
+    }
+    void *to = (void *)(uintptr_t)(HEAP_BASE + at);
+    void *p = mmap(to, size, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED, fd, 0);
+    int err = errno;
+    close(fd);
+    if (p != to) {
+        LOG("[vk] guest heap export: mapping the dma-buf failed (%s), imported instead\n", strerror(err));
+        vkFreeMemory(g_vk.dev, mem, NULL);
+        return false;
+    }
+    VkBuffer buf = heap_buffer(size);
+    if (!buf || vkBindBufferMemory(g_vk.dev, buf, mem, 0) != VK_SUCCESS) {
+        LOG("[vk] guest heap export: no buffer for it, imported instead\n");
+        if (buf) vkDestroyBuffer(g_vk.dev, buf, NULL);
+        vkFreeMemory(g_vk.dev, mem, NULL);
+        return false;
+    }
+    *out_buf = buf;
+    *out_mem = mem;
+    return true;
+}
+
 // export: Vulkan memory of the heap's size, exported as a dma-buf, mapped over the heap. Host-cached first (the game's
 // own memory), not device-local where there is a choice (RADV: VRAM); a unified-memory GPU (Mali) has only
 // device-local types, so there they are allowed.
@@ -581,42 +619,22 @@ static void heap_export(uint64_t size) {
         }
     PFN_vkGetMemoryFdKHR get_fd = (PFN_vkGetMemoryFdKHR)vkGetDeviceProcAddr(g_vk.dev, "vkGetMemoryFdKHR");
     if (type == UINT32_MAX || !get_fd) { LOG("[vk] guest heap export: no memory type for it, imported instead\n"); return; }
-    VkExportMemoryAllocateInfo ex = {.sType = VK_STRUCTURE_TYPE_EXPORT_MEMORY_ALLOCATE_INFO,
-                                     .handleTypes = VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT};
-    VkMemoryAllocateFlagsInfo af;
-    VkMemoryAllocateInfo ai = {.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, .pNext = gmem_alloc_chain(&af, &ex), .allocationSize = size,
-                               .memoryTypeIndex = type};
-    VkDeviceMemory mem;
-    VkResult r = vkAllocateMemory(g_vk.dev, &ai, NULL, &mem);
-    if (r != VK_SUCCESS) { LOG("[vk] guest heap export: allocation failed (%d), imported instead\n", r); return; }
-    VkMemoryGetFdInfoKHR gi = {.sType = VK_STRUCTURE_TYPE_MEMORY_GET_FD_INFO_KHR, .memory = mem,
-                               .handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT};
-    int fd = -1;
-    if (get_fd(g_vk.dev, &gi, &fd) != VK_SUCCESS || fd < 0) {
-        LOG("[vk] guest heap export: no dma-buf, imported instead\n");
-        vkFreeMemory(g_vk.dev, mem, NULL);
-        return;
-    }
-    void *p = mmap((void *)(uintptr_t)HEAP_BASE, size, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED, fd, 0);
-    close(fd);  // (the mapping keeps the dma-buf)
-    if (p != (void *)(uintptr_t)HEAP_BASE) {
-        LOG("[vk] guest heap export: mapping the dma-buf failed (%s), imported instead\n", strerror(errno));
+    uint64_t lo = gmem_two_imports && size > maxwell_gmem_split_at ? maxwell_gmem_split_at : size;
+    VkBuffer buf, buf_hi = VK_NULL_HANDLE;
+    VkDeviceMemory mem, mem_hi = VK_NULL_HANDLE;
+    if (!heap_export_piece(get_fd, 0, lo, type, &buf, &mem)) { heap_unmap(size); return; }
+    if (lo < size && !heap_export_piece(get_fd, lo, size - lo, type, &buf_hi, &mem_hi)) {
         heap_unmap(size);
-        vkFreeMemory(g_vk.dev, mem, NULL);
-        return;
-    }
-    VkBuffer buf = heap_buffer(size);
-    if (!buf || vkBindBufferMemory(g_vk.dev, buf, mem, 0) != VK_SUCCESS) {
-        LOG("[vk] guest heap export: no buffer for it, imported instead\n");
-        if (buf) vkDestroyBuffer(g_vk.dev, buf, NULL);
-        heap_unmap(size);
+        vkDestroyBuffer(g_vk.dev, buf, NULL);
         vkFreeMemory(g_vk.dev, mem, NULL);
         return;
     }
     char how[64];
-    snprintf(how, sizeof how, "exported dma-buf mapped at the heap, type %u", type);
+    snprintf(how, sizeof how, "exported dma-buf mapped at the heap, type %u%s", type, buf_hi ? ", in two pieces" : "");
     extern uint64_t g_mem_direct_lo, g_mem_direct_hi;  // (control_mem.h: the control peeks copy in place here)
     g_mem_direct_lo = HEAP_BASE, g_mem_direct_hi = HEAP_BASE + size;
+    gmem_buf_hi = buf_hi;
+    gmem_mem_hi = mem_hi;
     heap_done(buf, mem, size, how);
 }
 

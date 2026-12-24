@@ -904,6 +904,7 @@ static void create_device(void) {
     g_vk.radv = drv.driverID == VK_DRIVER_ID_MESA_RADV;
 #endif
     g_vk.turnip = drv.driverID == VK_DRIVER_ID_MESA_TURNIP;
+    g_vk.nvk = drv.driverID == VK_DRIVER_ID_MESA_NVK;
     g_vk.amd_proprietary = drv.driverID == VK_DRIVER_ID_AMD_PROPRIETARY;
     g_vk.moltenvk = drv.driverID == VK_DRIVER_ID_MOLTENVK;
     // Intel's Windows driver (integrated GPUs, and Arc per Intel's KB 000103625) faults in vkGetPipelineCacheData

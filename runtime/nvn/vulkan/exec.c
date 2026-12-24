@@ -946,6 +946,7 @@ void vk_translator_setup(void) {
 #endif
     if (split && atoi(split) == 2) gmem_two_imports = HEAP_MAX > GMEM_SPLIT_IMPORT;
     maxwell_gmem_split_at = gmem_two_imports ? GMEM_SPLIT_IMPORT : GMEM_SPLIT;
+    if (drv.driverID == VK_DRIVER_ID_MESA_NVK) gmem_two_imports = true;
     bool past = lim < maxwell_gmem_split_at || HEAP_MAX - maxwell_gmem_split_at > lim;
     // (two imports have no one address. No heap for the shaders, SAVAGEWIND_VK_NO_GMEM, has none either: by address they
     // read nothing then, the HUD's copies included, and every text was invisible, #1748; a binding reads the copies)
