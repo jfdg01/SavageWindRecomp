@@ -225,7 +225,8 @@ static void create_instance(void) {
     }
 }
 
-bool vk_api12(void) { return g_vk.api12; }  // (the C++ files: FSR 3 and frame generation stay off on a 1.2 driver)
+bool vk_api12(void) { return g_vk.api12; }
+bool vk_ffx(void) { return !g_vk.api12 || g_vk.props.vendorID == 0x10DE; }
 
 static bool has_ext(VkExtensionProperties *e, uint32_t n, const char *name) {
     for (uint32_t i = 0; i < n; i++) if (!strcmp(e[i].extensionName, name)) return true;
@@ -404,7 +405,7 @@ static void pick_device(void) {
     g_vk.api12 = g_vk.props.apiVersion < VK_API_VERSION_1_3 || api12_forced();
     if (g_vk.api12)
         LOG("[vk] a Vulkan 1.2 driver%s: 1.3's commands through their extensions, SPIR-V 1.5, no pipeline libraries, "
-            "no FSR 3\n", api12_forced() ? " (SAVAGEWIND_VK_API12)" : "");
+            "%s\n", api12_forced() ? " (SAVAGEWIND_VK_API12)" : "", vk_ffx() ? "no FSR 4" : "no FSR 3");
     g_vk.is_mali = g_vk.props.vendorID == 0x13B5;  // (Arm)
 #ifdef _WIN32
     {   // sparse_heap = auto: only an Intel integrated GPU whose shared memory can't hold the whole guest heap

@@ -47,8 +47,8 @@ static void message(FfxMsgType type, const wchar_t *msg) {
     LOG("[fsr3] %s: %s\n", type == FFX_MESSAGE_TYPE_ERROR ? "error" : "warning", buf);
 }
 
-extern "C" bool vk_api12(void);  // (device.c: a Vulkan 1.2 driver, where the FidelityFX backend is not offered)
-extern "C" bool fsr3_available(void) { return !vk_api12(); }
+extern "C" bool vk_ffx(void);
+extern "C" bool fsr3_available(void) { return vk_ffx(); }
 
 extern "C" void vk_wait_idle_for_contexts(void);  // (device.c)
 extern "C" bool vk_shader_fp16(void);  // (device.c)
