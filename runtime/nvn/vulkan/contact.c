@@ -151,6 +151,7 @@ static struct {
     int debug;
     // this frame's, found by the draws
     uint64_t gb_frame;           // the frame the G-buffer below was seen in
+    uint64_t marched;
     NvnTexture *gb_depth_t, *scene_t, *mask_t, *mask_last;
     TexBackend *scene, *depth, *mask;
     int masks;                   // passes that looked like the mask this frame (the first one is taken)
@@ -240,6 +241,7 @@ static TexBackend *target(NvnTexture *t) { return t && t->backend ? vk_tex(t, tr
 
 static void march(void) {
     C.pending = false;
+    C.marched = C.gb_frame;
     // (looked up now: a backend kept since the G-buffer was seen may have been remade)
     TexBackend *sb = target(C.scene_t), *db = target(C.gb_depth_t), *mb = target(C.mask_t);
     if (!sb || !db || !sb->image || !db->image || !make_pipeline(sb->format)) return;
@@ -322,7 +324,7 @@ void contact_draw(bool flip_y, bool depth_minus_one) {
         comp = db && db->width == C.scene->width && db->height == C.scene->height;
     }
     if (C.pending && !comp) march();
-    if (comp && !C.pending) {
+    if (comp && !C.pending && C.marched != frame) {
         Range u = st.ubuf[1][0];
         const float *f = (const float *)(uintptr_t)u.addr;
         if (u.addr && u.size >= 0x920 && f[14 * 4 + 1] > WORLD_FAR && f[7 * 4] > 0 && f[8 * 4 + 1] > 0) {
