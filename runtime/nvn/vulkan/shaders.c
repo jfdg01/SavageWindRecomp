@@ -1287,6 +1287,10 @@ static const char *builtin_src(const char *name, int *stage) {
                 "#define SMAA_RT_METRICS pc.a\n"
                 "#define SMAA_GLSL_4\n"
                 "#define SMAA_PRESET_HIGH\n";
+            static const char *gamma =
+                "vec4 enc(vec4 c) { return pc.b.x > 0.5 ? sqrt(clamp(c, 0.0, 1.0)) : c; }\n"
+                "#define texture(t, uv) enc(texture(t, uv))\n";
+            const char *pre = k ? "" : gamma;
             static const char *mains[3] = {
                 "layout(set = 0, binding = 0) uniform sampler2D t0;\n"
                 "layout(location = 0) out vec4 o;\n"
@@ -1315,9 +1319,9 @@ static const char *builtin_src(const char *name, int *stage) {
                 "  SMAANeighborhoodBlendingVS(uv, off);\n"
                 "  o = vec4(SMAANeighborhoodBlendingPS(uv, off, t0, t1).rgb, 1.0);\n"
                 "}\n"};
-            size_t n = strlen(head) + strlen(smaa_hlsl_src) + strlen(mains[k]) + 1;
+            size_t n = strlen(head) + strlen(pre) + strlen(smaa_hlsl_src) + strlen(mains[k]) + 1;
             src[k] = malloc(n);
-            snprintf(src[k], n, "%s%s%s", head, smaa_hlsl_src, mains[k]);
+            snprintf(src[k], n, "%s%s%s%s", head, pre, smaa_hlsl_src, mains[k]);
         }
         return src[k];
     }
@@ -1786,8 +1790,9 @@ static const char *builtin_src(const char *name, int *stage) {
                "}\n"
                "void main() {\n"
                "  vec2 px = 1.0 / pc.dims.xy;\n"
-               "  vec2 uv = gl_FragCoord.xy * px;\n"
-               "  float dc = texelFetch(depth_tex, ivec2(gl_FragCoord.xy), 0).r;\n"
+               "  vec2 fc = floor(gl_FragCoord.xy) * pc.params.x + 0.5;\n"
+               "  vec2 uv = fc * px;\n"
+               "  float dc = texelFetch(depth_tex, ivec2(fc), 0).r;\n"
                "  if (dc >= 0.9999) { o = vec4(1.0); return; }\n"
                "  vec3 P = vpos(uv);\n"
                "  float dist = abs(P.z);\n"
@@ -1839,14 +1844,16 @@ static const char *builtin_src(const char *name, int *stage) {
                "  float zc = texelFetch(depth_tex, p, 0).r;\n"
                "  if (zc >= 0.9999) { o = col; return; }\n"
                "  float sum = 0.0, wsum = 0.0;\n"
-               "  ivec2 lim = ivec2(pc.dims.xy) - 1;\n"
+               "  int s = int(pc.params.z), n = s > 1 ? 1 : 2;\n"
+               "  ivec2 lim = textureSize(ao_tex, 0) - 1;\n"
                "  float inv_d = 1.0 / max(1.0 - zc, 1e-4);\n"
-               "  for (int y = -2; y <= 2; y++) {\n"
-               "    for (int x = -2; x <= 2; x++) {\n"
-               "      ivec2 sp = clamp(p + ivec2(x, y), ivec2(0), lim);\n"
-               "      float zs = texelFetch(depth_tex, sp, 0).r;\n"
+               "  for (int y = -n; y <= n; y++) {\n"
+               "    for (int x = -n; x <= n; x++) {\n"
+               "      ivec2 sp = clamp(p / s + ivec2(x, y), ivec2(0), lim);\n"
+               "      float zs = texelFetch(depth_tex, sp * s, 0).r;\n"
                "      float dz = (zc - zs) * inv_d;\n"
-               "      float w = exp(-dz * dz * pc.params.y) * exp(-0.12 * float(x * x + y * y));\n"
+               "      vec2 at = vec2(p / s * s + ivec2(x, y) * s - p);\n"
+               "      float w = exp(-dz * dz * pc.params.y) * exp(-0.12 * dot(at, at));\n"
                "      sum += texelFetch(ao_tex, sp, 0).r * w;\n"
                "      wsum += w;\n"
                "    }\n"

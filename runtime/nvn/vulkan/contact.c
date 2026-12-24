@@ -62,7 +62,6 @@ static const char *k_contact_src =
     "  vec2 c = clip_y(uv * 2.0 - 1.0);\n"
     "  return vec3(c.x * z / pc.cam.x, c.y * z / pc.cam.y, -z);\n"
     "}\n"
-    "vec2 uv_of(vec3 v) { return clip_y(vec2(v.x * pc.cam.x, v.y * pc.cam.y) / -v.z) * 0.5 + 0.5; }\n"
     "vec3 view_px(ivec2 q) {\n"
     "  q = clamp(q, ivec2(0), dim - 1);\n"
     "  return view_at((vec2(q) + 0.5) * pc.size.zw, dist_at(q));\n"
@@ -96,10 +95,6 @@ static const char *k_contact_src =
     "float shade(ivec2 px, vec2 uv, float z, float sun) {\n"
     "  if (!(sun > 0.0) || !(z < 80.0)) return 0.0;\n"
     "  vec3 p = view_at(uv, z);\n"
-    // (only direct sunlight is taken away: a face turned from the sun gets none, and the composite put its ambient
-    //  light and fog there; a face at a grazing angle a share)
-    "  float facing = smoothstep(0.0, 0.3, dot(normal_at(px), pc.sun.xyz));\n"
-    "  if (facing <= 0.0 || blade(px, z)) return 0.0;\n"
     // (longer further out, where a pixel covers more ground: 0.24 m up to 4 m, 0.6 m at 10 m, 1.8 m from 30 m)
     "  float step_len = 0.6 * clamp(z / 10.0, 0.4, 3.0) / 16.0;\n"
     "  float lo = 0.02 + z * 0.002, hi = 0.10 + z * 0.006;\n"
@@ -109,12 +104,16 @@ static const char *k_contact_src =
     "  int need = max(2, int(ceil(0.08 / step_len)));\n"
     "  float t = step_len * (0.25 + ign(vec2(px))), first = 0.0, hit = 0.0;\n"
     "  int run = 0;\n"
+    "  vec2 half_px = clip_y(0.5 * pc.cam.xy) * pc.size.xy;\n"
+    "  vec2 p0 = p.xy * half_px, dp = pc.sun.xy * half_px, mid = 0.5 * pc.size.xy;\n"
+    "  float ds = (pc.opt.z > 0.5 ? 2.0 : 1.0) / pc.cam.w;\n"
+    "  float d0 = (pc.cam.z - (pc.opt.z > 0.5 ? 1.0 : 0.0)) / pc.cam.w;\n"
     "  for (int i = 0; i < 16; i++, t += step_len) {\n"
-    "    vec3 q = p + pc.sun.xyz * t;\n"
-    "    if (q.z > -0.05) break;\n"
-    "    vec2 quv = uv_of(q);\n"
-    "    if (any(lessThan(quv, vec2(0.0))) || any(greaterThan(quv, vec2(1.0)))) break;\n"
-    "    float in_front = -q.z - dist_at(ivec2(quv * pc.size.xy));\n"
+    "    float w = z - pc.sun.z * t;\n"
+    "    if (w < 0.05) break;\n"
+    "    ivec2 q = ivec2(floor((p0 + dp * t) / w + mid));\n"
+    "    if (any(greaterThanEqual(uvec2(q), uvec2(dim)))) break;\n"
+    "    float in_front = w - 1.0 / (texelFetch(depth_tex, q, 0).r * ds + d0);\n"
     "    if (in_front > lo && in_front < hi) {\n"
     "      if (run++ == 0) first = 1.0 - float(i) / 16.0;\n"  // (a hit near the pixel shadows more than one far off)
     "      if (run >= need) { hit = first; break; }\n"
@@ -122,6 +121,11 @@ static const char *k_contact_src =
     "      run = 0;\n"
     "    }\n"
     "  }\n"
+    "  if (hit <= 0.0) return 0.0;\n"
+    // (only direct sunlight is taken away: a face turned from the sun gets none, and the composite put its ambient
+    //  light and fog there; a face at a grazing angle a share)
+    "  float facing = smoothstep(0.0, 0.3, dot(normal_at(px), pc.sun.xyz));\n"
+    "  if (facing <= 0.0 || blade(px, z)) return 0.0;\n"
     "  return min(pc.sun.w * hit * (1.0 - smoothstep(40.0, 80.0, z)) * facing * sun, 0.6);\n"
     "}\n"
     "void main() {\n"

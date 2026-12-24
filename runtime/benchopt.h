@@ -49,6 +49,8 @@
     X(UP_ONE_PASS, "up_one_pass", "FSR 1's EASU and RCAS replaced by one pass that corrects the bilinear picture at the edges, from the green channel") \
     X(FG_WARP, "fg_warp", "frame generation: the frame moved back half a step along the camera's motion vectors, in place of FSR 3's optical flow and interpolation") \
     X(SMAA_ONCE, "smaa_once", "SMAA with fg_warp: the game's frame is smoothed once and the generated frame is moved from the result, in place of a run on each") \
+    X(SMAA_SCENE, "smaa_scene", "SMAA runs on the 3D scene at its own size, before it is enlarged and the HUD is drawn, on drivers without dynamic rendering") \
+    X(AO_HALF, "ao_half", "finer ambient occlusion computed at half the scene's size, on drivers without dynamic rendering") \
     X(FB_GENERAL, "fb_general", "NVIDIA drivers without feedback loops: draws sample the color target they write in GENERAL layout, with a barrier inside the render pass, in place of a copy of it")
 
 enum {
