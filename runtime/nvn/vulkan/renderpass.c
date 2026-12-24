@@ -106,8 +106,13 @@ static int pass_slot(const PassKey *k) {
     }
     VkSubpassDescription sp = {.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS, .colorAttachmentCount = k->ncolor,
                                .pColorAttachments = ref, .pDepthStencilAttachment = &ref[k->ncolor]};
+    VkSubpassDependency self = {.srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                                .dstStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+                                .srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, .dstAccessMask = VK_ACCESS_SHADER_READ_BIT,
+                                .dependencyFlags = VK_DEPENDENCY_BY_REGION_BIT};
     VkRenderPassCreateInfo ci = {.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO, .attachmentCount = n, .pAttachments = ad,
-                                 .subpassCount = 1, .pSubpasses = &sp};
+                                 .subpassCount = 1, .pSubpasses = &sp,
+                                 .dependencyCount = k->ncolor ? 1 : 0, .pDependencies = &self};
     VK_CHECK(vkCreateRenderPass(g_vk.dev, &ci, NULL, &passes[s].pass));
     passes[s].key = *k;
     return (int)s;

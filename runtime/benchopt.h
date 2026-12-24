@@ -45,7 +45,10 @@
     X(BLACK_NO_DRAW, "black_no_draw", "the black screen of a load skips the draws with a depth target into targets some pass drew the frame before (the loading screen's tips draw without one) (not the one-shot targets, nor those off the output scale), and logs how many when it lifts (#57; 0: drawn as before)") \
     X(BLACK_FPS, "black_fps", "the frame rate cap of the black screen of a load, with load_fast on (1: 120 on an integrated GPU, no cap on others; 0: no cap)") \
     X(GCOPY_TAGS, "gcopy_tags", "the guest copy table (cpuopts bit 64) looked up through a 64 KB tag array: one cache line a lookup, a way's entry read only on a key match (the same entries and answers). Measured at 15 W, in one start: castle +0.55% fps, render thread -0.7%; Kakariko +0.14% fps, render -0.6%") \
-    X(GRADE_BAKE, "grade_bake", "colour grading: contrast, LUT and its strength baked into one 64^3 table, one fetch a pixel in place of the curves (0: computed a pixel at a time)")
+    X(GRADE_BAKE, "grade_bake", "colour grading: contrast, LUT and its strength baked into one 64^3 table, one fetch a pixel in place of the curves (0: computed a pixel at a time)") \
+    X(UP_ONE_PASS, "up_one_pass", "FSR 1's EASU and RCAS replaced by one pass that corrects the bilinear picture at the edges, from the green channel") \
+    X(FG_WARP, "fg_warp", "frame generation: the frame moved back half a step along the camera's motion vectors, in place of FSR 3's optical flow and interpolation") \
+    X(FB_GENERAL, "fb_general", "NVIDIA drivers without feedback loops: draws sample the color target they write in GENERAL layout, with a barrier inside the render pass, in place of a copy of it")
 
 enum {
 #define X(id, name, text) OPT_##id,

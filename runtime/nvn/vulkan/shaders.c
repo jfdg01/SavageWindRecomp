@@ -1625,6 +1625,92 @@ static const char *builtin_src(const char *name, int *stage) {
         return "#version 450\n" GRADE_BODY;
 #undef GRADE_BODY
     }
+    if (!strcmp(name, "fg_warp.frag")) {
+        *stage = STAGE_FRAGMENT;
+        return "#version 450\n"
+               "layout(set = 0, binding = 0) uniform sampler2D scene;\n"
+               "layout(set = 0, binding = 1) uniform sampler2D full;\n"
+               "layout(set = 0, binding = 2) uniform sampler2D mv;\n"
+               "layout(push_constant) uniform P { vec4 a; vec4 b; } pc;\n"
+               "layout(location = 0) out vec4 o;\n"
+               "void main() {\n"
+               "  vec2 uv = gl_FragCoord.xy / pc.b.xy;\n"
+               "  vec2 p = uv - textureLod(mv, uv, 0.0).xy * pc.a.xy;\n"
+               "  p = uv - textureLod(mv, p, 0.0).xy * pc.a.xy;\n"
+               "  vec4 f = texelFetch(full, ivec2(gl_FragCoord.xy), 0);\n"
+               "  vec3 d = abs(f.rgb - texelFetch(scene, ivec2(gl_FragCoord.xy), 0).rgb);\n"
+               "  float hud = smoothstep(0.01, 0.06, max(d.r, max(d.g, d.b)));\n"
+               "  o = vec4(mix(textureLod(scene, p, 0.0).rgb, f.rgb, hud), 1.0);\n"
+               "}\n";
+    }
+    if (!strcmp(name, "up_one.frag")) {
+        *stage = STAGE_FRAGMENT;
+        return "#version 450\n"
+               "layout(set = 0, binding = 0) uniform sampler2D t;\n"
+               "layout(push_constant) uniform P { vec4 a; vec4 b; } pc;\n"
+               "layout(location = 0) out vec4 o;\n"
+               "vec2 acc(vec4 dx, vec4 dy, vec4 g, float k) {\n"
+               "  vec4 x = min((dx * dx + dy * dy) * 0.55 + clamp(abs(g) * k, 0.0, 1.0), 4.0);\n"
+               "  vec4 y = x - 4.0, w = (x - 1.0) * y * y * y * y;\n"
+               "  return vec2(dot(w, vec4(1.0)), dot(w, g));\n"
+               "}\n"
+               "void main() {\n"
+               "  vec2 p = gl_FragCoord.xy * pc.a.xy / pc.b.xy - 0.5, f = fract(p), i = floor(p) + 1.0, r = 1.0 / pc.a.xy;\n"
+               "  vec4 c = textureLod(t, (p + 0.5) * r, 0.0);\n"
+               "  vec4 m = textureGather(t, i * r, 1);\n"
+               "  float lo = min(min(m.x, m.y), min(m.z, m.w)), hi = max(max(m.x, m.y), max(m.z, m.w));\n"
+               "  if (hi - lo > 0.02) {\n"
+               "    vec2 u = textureGatherOffset(t, i * r, ivec2(0, -1), 1).wz;\n"
+               "    vec2 d = textureGatherOffset(t, i * r, ivec2(0, 1), 1).xy;\n"
+               "    vec2 l = textureGatherOffset(t, i * r, ivec2(-1, 0), 1).xw;\n"
+               "    vec2 e = textureGatherOffset(t, i * r, ivec2(1, 0), 1).yz;\n"
+               "    float mean = dot(m, vec4(0.25));\n"
+               "    vec4 M = m - mean, V = vec4(u, d) - mean, H = vec4(l, e) - mean;\n"
+               "    float k = 2.1818 / (dot(abs(M), vec4(1.0)) + dot(abs(V), vec4(1.0)) + dot(abs(H), vec4(1.0)));\n"
+               "    vec2 s = acc(vec4(0.0, 1.0, 1.0, 0.0) - f.x, vec4(1.0, 1.0, 0.0, 0.0) - f.y, M, k)\n"
+               "           + acc(vec4(0.0, 1.0, 0.0, 1.0) - f.x, vec4(-1.0, -1.0, 2.0, 2.0) - f.y, V, k)\n"
+               "           + acc(vec4(-1.0, -1.0, 2.0, 2.0) - f.x, vec4(1.0, 0.0, 1.0, 0.0) - f.y, H, k);\n"
+               "    float y = clamp(pc.a.z * s.y / s.x, lo - mean, hi - mean) - (c.g - mean);\n"
+               "    c.rgb = max(c.rgb + clamp(y, -0.1, 0.1), 0.0);\n"
+               "  }\n"
+               "  o = vec4(c.rgb * c.rgb, c.a);\n"
+               "}\n";
+    }
+    if (!strcmp(name, "root_aa.frag")) {
+        *stage = STAGE_FRAGMENT;
+        return "#version 450\n"
+               "layout(set = 0, binding = 0) uniform sampler2D t;\n"
+               "layout(push_constant) uniform P { vec4 a; vec4 b; } pc;\n"
+               "layout(location = 0) out vec4 o;\n"
+               "vec3 at(vec2 p) { return sqrt(max(textureLod(t, p, 0.0).rgb, vec3(0.0))); }\n"
+               "void main() {\n"
+               "  vec2 r = 1.0 / pc.a.xy, p = gl_FragCoord.xy * r;\n"
+               "  vec4 s = texelFetch(t, ivec2(gl_FragCoord.xy), 0);\n"
+               "  vec3 c = sqrt(max(s.rgb, vec3(0.0)));\n"
+               "  float nw = at(p - 0.5 * r).g, se = at(p + 0.5 * r).g;\n"
+               "  float ne = at(p + vec2(0.5, -0.5) * r).g, sw = at(p + vec2(-0.5, 0.5) * r).g;\n"
+               "  float lo = min(min(nw, ne), min(sw, se)), hi = max(max(nw, ne), max(sw, se));\n"
+               "  if (max(hi, c.g) - min(lo, c.g) > max(0.05, hi * 0.125)) {\n"
+               "    vec2 d = vec2((sw + se) - (nw + ne), (nw + sw) - (ne + se));\n"
+               "    vec2 e = normalize(d + vec2(1e-5)) * r;\n"
+               "    vec3 n = 0.5 * (at(p - 0.5 * e) + at(p + 0.5 * e));\n"
+               "    vec2 f = clamp(d / (min(abs(d.x), abs(d.y)) + 0.01), -2.0, 2.0) * r;\n"
+               "    vec3 w = 0.5 * n + 0.25 * (at(p - f) + at(p + f));\n"
+               "    c = w.g < min(lo, c.g) || w.g > max(hi, c.g) ? n : w;\n"
+               "  }\n"
+               "  o = vec4(c, s.a);\n"
+               "}\n";
+    }
+    if (!strcmp(name, "root.frag")) {
+        *stage = STAGE_FRAGMENT;
+        return "#version 450\n"
+               "layout(set = 0, binding = 0) uniform sampler2D t;\n"
+               "layout(location = 0) out vec4 o;\n"
+               "void main() {\n"
+               "  vec4 s = texelFetch(t, ivec2(gl_FragCoord.xy), 0);\n"
+               "  o = vec4(sqrt(max(s.rgb, vec3(0.0))), s.a);\n"
+               "}\n";
+    }
     if (!strcmp(name, "grade_bake.frag")) {
         *stage = STAGE_FRAGMENT;
         return "#version 450\n"

@@ -1092,6 +1092,7 @@ static void create_device(void) {
     uil = uil && uil_have.unifiedImageLayouts;
 #endif
     g_vk.feedback_layout = g_vk.feedback_loop && !uil;
+    g_vk.feedback_general = g_vk.render_passes && g_vk.props.vendorID == 0x10DE && !getenv("SAVAGEWIND_VK_NO_FEEDBACK_LOOP");
     if (g_vk.feedback_loop) {
         ext[n_ext++] = VK_EXT_ATTACHMENT_FEEDBACK_LOOP_LAYOUT_EXTENSION_NAME;
         ext[n_ext++] = VK_KHR_DYNAMIC_RENDERING_LOCAL_READ_EXTENSION_NAME;
@@ -1100,6 +1101,7 @@ static void create_device(void) {
 #endif
     }
     LOG("[vk] attachment feedback loops %s\n", gcn_off ? win_legacy ? "off (target copies)" : intel_gpu ? "off on Intel GPUs (target copies)" : "off on this GCN chip (target copies)"
+                                               : g_vk.feedback_general ? "on (general layout, render passes)"
                                                : !g_vk.feedback_loop ? "off (target copies)"
                                                : g_vk.feedback_layout ? "on (feedback loop layout)" : "on");
     // What the driver has of the features asked for below: only those are asked for (a driver refuses the device for

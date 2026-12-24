@@ -3074,7 +3074,7 @@ static void begin_pass(void) {
 #ifdef VK_KHR_unified_image_layouts
                 ca_fb[i] = (VkAttachmentFeedbackLoopInfoEXT){.sType = VK_STRUCTURE_TYPE_ATTACHMENT_FEEDBACK_LOOP_INFO_EXT,
                                                              .feedbackLoopEnable = VK_TRUE};
-                ca[i].pNext = &ca_fb[i];
+                if (g_vk.feedback_loop) ca[i].pNext = &ca_fb[i];
 #endif
             }
             ps.feedback |= (uint8_t)(1u << i);
@@ -5944,10 +5944,10 @@ static void resolve_feedback(Prog *pr) {
             // from then on every pass with that target does.
             static int nofbl = -1;
             if (nofbl < 0) nofbl = getenv("SAVAGEWIND_VK_FEEDBACK_COPY") != NULL;  // (debugging) copies, as before
-            if (!nofbl && sg == 1 && !is_depth && src->feedback_ok) {
+            if (!nofbl && sg == 1 && !is_depth && src->feedback_ok && (g_vk.feedback_loop || OPT_ON(FB_GENERAL))) {
                 int ci = feedback_color_slot(pr, t);
                 if (ci >= 0) {
-                    if (!src->feedback_seen && src->nview_fmt) {  // (outside a pass: no DCC for it from now on)
+                    if (!src->feedback_seen && src->nview_fmt && g_vk.feedback_loop) {  // (outside a pass: no DCC for it from now on)
                         vk_end_pass();
                         st.rt_dirty = true;
                         src->feedback_seen = true;
@@ -5974,7 +5974,8 @@ static void resolve_feedback(Prog *pr) {
                                                    .dstStageMask = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
                                                    .dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT};
                             VkDependencyInfo di = {.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
-                                                   .dependencyFlags = VK_DEPENDENCY_BY_REGION_BIT | VK_DEPENDENCY_FEEDBACK_LOOP_BIT_EXT,
+                                                   .dependencyFlags = VK_DEPENDENCY_BY_REGION_BIT |
+                                                                      (g_vk.feedback_loop ? VK_DEPENDENCY_FEEDBACK_LOOP_BIT_EXT : 0),
                                                    .memoryBarrierCount = 1, .pMemoryBarriers = &mb};
                             rec_CmdPipelineBarrier2(vk_cmd(), &di);
                             ps.color_unsynced = pass_color_unsynced_other = 0;  // (one barrier covers every target)
@@ -6973,6 +6974,7 @@ void vk_exec_reset(void) {
 
 // The 3D scene upscaled / sharpened for this draw (scene_post): sampled instead of the scene texture, at its scale.
 static void scene_post(Prog *pr, CmdRec *r);
+static bool up_one_aa;
 static void hdr_make_tonemap_prog(Prog *pr);
 static void save_view_png(TexBackend *b, VkImageView src, const char *path);
 static void fg_draw(Prog *pr, CmdRec *r);  // (frame generation, below: the camera, the depth, the HUD-less image)
@@ -9362,7 +9364,7 @@ static void draw_(CmdRec *r, bool indexed) {
     k.s.depth = ps.depth;
     k.s.stencil = ps.stencil;
     k.s.samples = ps.samples;
-    k.s.feedback = fbk.draw;
+    k.s.feedback = fbk.draw && g_vk.feedback_loop;
     k.s.depth_clamp = st.depth_clamp && g_vk.depth_clamp;
     for (int i = 0; i < 32; i++) {
         if (!(pr->vi->attr_mask & (1u << i))) continue;
@@ -9691,7 +9693,7 @@ have_pipe:
     uint64_t prof_t1_ = profd ? SDL_GetTicksNS() : 0;
     ProfZone pz6 = PZ_NOW();
     // (Video > Game's FXAA: fxaa_patch; off under an upscaler that anti-aliases, rt_temporal_upscaler)
-    drw.fxaa_off = fxaa_shader(g_cur_fs_hash) && (!g_settings.game_fxaa || rt_temporal_upscaler());
+    drw.fxaa_off = fxaa_shader(g_cur_fs_hash) && (!g_settings.game_fxaa || rt_temporal_upscaler() || up_one_aa);
     if (drw.fxaa_off) {
         static uint64_t logged[2];
         int i = g_cur_fs_hash == logged[0] ? -1 : !logged[0] ? 0 : g_cur_fs_hash == logged[1] ? -1 : !logged[1] ? 1 : -1;
@@ -10294,7 +10296,7 @@ static VkPipeline post_pipeline(const char *fs, VkFormat fmt) {
 // 35: DLSS's motion vectors (dlss_scene); Mirrored world's flipped copies: 38 the scene's (scene_post), 41 the world
 // map's, 42 the minimap's (map_mirror_image), 39 / 40 the map zoom blur's and frame generation's (map_blur_mirror,
 // vk_fg_generate), 43 / 44 the pause menu without and with Link (pause_link_mirror).
-enum { POST_IMAGES = 45 };  // (mvec: 8 the object vectors, 9 the debug view, 10 the motion vectors, 11 / 12 TAA's
+enum { POST_IMAGES = 46 };  // (mvec: 8 the object vectors, 9 the debug view, 10 the motion vectors, 11 / 12 TAA's
                             //  history; FSR 3: 13 its output, 14 the depth, 15 the reactive mask; 16-31 TAA: mvec_taa; 36-37 GTAO)
 static TexBackend *post_image_ex(int i, uint32_t w, uint32_t h, VkFormat f, VkImageUsageFlags extra);
 static TexBackend *post_image(int i, uint32_t w, uint32_t h, VkFormat f) { return post_image_ex(i, w, h, f, 0); }
@@ -10510,19 +10512,8 @@ static VkImageView smaa_lut(int i) {
 
 // One post pass (outside the window image's rendering): srcs (bindings 0..n-1) -> dst, fragment shader `fs`.
 // clear: start from zero (SMAA's edge pass only writes edge pixels; its weights / output read them).
-static void post_pass_pc(VkCommandBuffer cb, const char *fs, const VkImageView *srcs, int n, TexBackend *dst, const float *pc,
-                         uint32_t pc_bytes, bool clear) {
-    VkPipeline pipe = post_pipeline(fs, dst->format);  // (before the rendering begins: created inside it, the NVIDIA driver crashed)
-    vk_full_barrier(cb);
-    gp_mark(cb, "post %s %ux%u", fs, dst->width, dst->height);
-    ck_mark(cb, fs, dst->width, dst->height, 0, 0, 0, 0);
-    VkRenderingAttachmentInfo ca = {.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO, .imageView = post_view(dst),
-                                    .imageLayout = VK_IMAGE_LAYOUT_GENERAL,
-                                    .loadOp = clear ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_DONT_CARE,
-                                    .storeOp = VK_ATTACHMENT_STORE_OP_STORE};
-    VkRenderingInfo ri = {.sType = VK_STRUCTURE_TYPE_RENDERING_INFO, .renderArea = {{0, 0}, {dst->width, dst->height}},
-                          .layerCount = 1, .colorAttachmentCount = 1, .pColorAttachments = &ca};
-    rec_CmdBeginRendering(cb, &ri);
+static void post_draw(VkCommandBuffer cb, VkPipeline pipe, const VkImageView *srcs, int n, uint32_t dw, uint32_t dh,
+                      const float *pc, uint32_t pc_bytes) {
     VkDescriptorSet ds = vk_alloc_set(post_set_layout);
     VkDescriptorImageInfo ii[3];
     VkWriteDescriptorSet w[3];
@@ -10536,12 +10527,28 @@ static void post_pass_pc(VkCommandBuffer cb, const char *fs, const VkImageView *
     rec_CmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pipe);
     vk_dyn_forget();
     rec_CmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, post_layout, 0, 1, &ds, 0, NULL);
-    VkViewport vp = {0, 0, (float)dst->width, (float)dst->height, 0, 1};
-    VkRect2D sc = {{0, 0}, {dst->width, dst->height}};
+    VkViewport vp = {0, 0, (float)dw, (float)dh, 0, 1};
+    VkRect2D sc = {{0, 0}, {dw, dh}};
     rec_CmdSetViewport(cb, 0, 1, &vp);
     rec_CmdSetScissor(cb, 0, 1, &sc);
     rec_CmdPushConstants(cb, post_layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, pc_bytes, pc);
     rec_CmdDraw(cb, 3, 1, 0, 0);
+}
+
+static void post_pass_pc(VkCommandBuffer cb, const char *fs, const VkImageView *srcs, int n, TexBackend *dst, const float *pc,
+                         uint32_t pc_bytes, bool clear) {
+    VkPipeline pipe = post_pipeline(fs, dst->format);  // (before the rendering begins: created inside it, the NVIDIA driver crashed)
+    vk_full_barrier(cb);
+    gp_mark(cb, "post %s %ux%u", fs, dst->width, dst->height);
+    ck_mark(cb, fs, dst->width, dst->height, 0, 0, 0, 0);
+    VkRenderingAttachmentInfo ca = {.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO, .imageView = post_view(dst),
+                                    .imageLayout = VK_IMAGE_LAYOUT_GENERAL,
+                                    .loadOp = clear ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_DONT_CARE,
+                                    .storeOp = VK_ATTACHMENT_STORE_OP_STORE};
+    VkRenderingInfo ri = {.sType = VK_STRUCTURE_TYPE_RENDERING_INFO, .renderArea = {{0, 0}, {dst->width, dst->height}},
+                          .layerCount = 1, .colorAttachmentCount = 1, .pColorAttachments = &ca};
+    rec_CmdBeginRendering(cb, &ri);
+    post_draw(cb, pipe, srcs, n, dst->width, dst->height, pc, pc_bytes);
     rec_CmdEndRendering(cb);
 }
 
@@ -10967,6 +10974,7 @@ static _Atomic int xess_failed;  // (xess_run: XeSS is not used again this run)
 
 static void scene_post(Prog *pr, CmdRec *r) {
     scene_up.t = NULL;
+    up_one_aa = false;
     if (g_settings.upscaler == UPSCALE_XESS && atomic_load(&xess_failed)) {
         g_settings.upscaler = upscaler_available(UPSCALE_FSR3) ? UPSCALE_FSR3 : UPSCALE_FSR1;
         LOG("[xess] failed: FSR %s instead\n", g_settings.upscaler == UPSCALE_FSR3 ? "3" : "1");
@@ -11076,6 +11084,19 @@ static void scene_post(Prog *pr, CmdRec *r) {
             } else {
                 dlss = false, up = true;  // (FSR 1 for this frame)
             }
+        }
+        if (up && g_vk.render_passes && OPT_ON(UP_ONE_PASS)) {
+            gp_mark(cb, "scene one-pass upscale");
+            TexBackend *q = post_image(45, b->width, b->height, b->format), *o = post_image(6, ow, oh, b->format);
+            float pq[8] = {(float)b->width, (float)b->height, 1.0f + g_settings.sharpening / 10.0f, 0, (float)ow, (float)oh};
+            up_one_aa = g_settings.game_fxaa;
+            post_pass(cb, up_one_aa ? "root_aa.frag" : "root.frag", &src, 1, q, pq, false);
+            VkImageView qi = post_view(q);
+            post_pass(cb, "up_one.frag", &qi, 1, o, pq, false);
+            src = post_view(o);
+            out = o;
+            w = ow; h = oh;
+            up = cas = false;
         }
         if (up) {
             gp_mark(cb, "scene FSR 1");
@@ -11456,7 +11477,10 @@ static struct {
 // At the game's present (device.c), outside the window image's rendering: the frames between the previous one and
 // t (b: its image) into gens[], in order; how many (DLSS: Video > Frame generation multiplier - 1, FSR 3: 1), or 0
 // (not wanted, or this frame lacks what it needs: the next one starts over).
+static struct { TexBackend *out; VkImageView in[3]; float pc[8]; } fg_late;
+
 int vk_fg_generate(NvnTexture *t, TexBackend *b, TexBackend **gens) {
+    fg_late.out = NULL;
     // (the game composites the scene into an image of its own and copies that into the presented one: the same size)
     TexBackend *ob = fg.out_rt ? vk_tex(fg.out_rt, true) : NULL;
     bool same = ob && ob->width == b->width && ob->height == b->height && fg.present_format == unorm_of(b->format);
@@ -11548,7 +11572,7 @@ int vk_fg_generate(NvnTexture *t, TexBackend *b, TexBackend **gens) {
             TexBackend *outs[3];
             for (int k = 0; k < n; k++)
                 outs[k] = fg_image(2 + k, b->width, b->height, unorm_of(b->format),
-                                   VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT);
+                                   VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT);
             TexBackend *o = outs[0];
             // Mirrored world: the final and HUD-less images are flipped (scene_post, after the upscalers), the scene's
             // depth, the motion vectors and the camera aren't. Generation runs on copies of the two flipped back (fg
@@ -11605,6 +11629,15 @@ int vk_fg_generate(NvnTexture *t, TexBackend *b, TexBackend **gens) {
                 memcpy(d.cam_pos, pos, sizeof pos), memcpy(d.cam_up, up, sizeof up);
                 memcpy(d.cam_right, right, sizeof right), memcpy(d.cam_fwd, fwd, sizeof fwd);
                 ok = vk_dlssg_dispatch(cb, &d);
+            } else if (g_vk.render_passes && OPT_ON(FG_WARP)) {
+                VkImageView wi[3] = {raw_view(hudless), raw_view(color), post_view(mv)};
+                float wp[8] = {objv ? -0.25f : 0.5f, objv ? 0.25f : 0.5f, 0, 0, (float)b->width, (float)b->height};
+                if (mirrored) post_pass(cb, "fg_warp.frag", wi, 3, o, wp, false);
+                else {
+                    fg_late.out = o;
+                    memcpy(fg_late.in, wi, sizeof wi);
+                    memcpy(fg_late.pc, wp, sizeof wp);
+                }
             } else if (atomic_load(&fg_failed)) {
                 ok = false;
             } else {
@@ -12151,6 +12184,22 @@ static TexBackend *fsr3_scene(VkCommandBuffer cb, TexBackend *b, uint32_t ow, ui
 // Inside the window image's rendering (device.c vk_frame_begin): the game image into (vx, vy, vw, vh).
 void vk_present_draw(VkCommandBuffer cb, TexBackend *b, float vx, float vy, float vw, float vh, const float pv[8]) {
     if (!b || !b->image || (b->aspect & ~VK_IMAGE_ASPECT_COLOR_BIT)) return;
+    if (b == fg_late.out) {
+        fg_late.out = NULL;
+        float cm[9];
+        bool whole = vx == 0 && vy == 0 && vw == (float)b->width && vh == (float)b->height && pv[0] == 0 && pv[4] == 0 &&
+                     pv[5] == 0 && pv[6] == 1 && pv[7] == 1;
+        if (whole && rt_antialias() != AA_SMAA && !colour_vision_matrix(cm)) {
+            post_draw(cb, post_pipeline("fg_warp.frag", vk_frame_format()), fg_late.in, 3, b->width, b->height, fg_late.pc, 32);
+            return;
+        }
+        extern void vk_frame_suspend(void);
+        extern void vk_frame_resume(void);
+        vk_frame_suspend();
+        post_pass(cb, "fg_warp.frag", fg_late.in, 3, b, fg_late.pc, false);
+        vk_full_barrier(cb);
+        vk_frame_resume();
+    }
     VkImageView src = post_process(cb, b, pv[6] > 0 ? vw / pv[6] : vw, pv[7] > 0 ? vh / pv[7] : vh);
     // Accessibility > Colour vision: the whole picture (HUD included), after the anti-aliasing; off: present.frag.
     // The game's 8-bit image holds sRGB-encoded values (read raw); HDR's float picture (RGBA16F) is linear.
