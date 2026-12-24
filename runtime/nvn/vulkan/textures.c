@@ -13,6 +13,8 @@
 
 #include "../../benchopt.h"
 #include "vk.h"
+#include "vk13.h"
+#include "renderpass.h"
 #include "fsr_api.h"
 #include "vram.h"
 #include "../../prof.h"
@@ -2502,6 +2504,7 @@ VkImageView vk_image_view(TexBackend *b, VkImageViewType type, VkFormat fmt, uin
         if (nfail++ < 20) LOG("[vk] view failed: type %d fmt %d (image fmt %d) levels %u+%u layers %u+%u\n", type, fmt, b->format, lv0, nlv, ly0, nly);
         return VK_NULL_HANDLE;
     }
+    if (g_vk.render_passes && b->samples > 1) rp_view_samples(v, b->samples);
     ViewEnt *e = &view_tab[slot];
     if (e->b) { defer((Dead){.view = e->view}); vk_view_gen++; }  // evict (16 probes taken)
     *e = (ViewEnt){b, k1, k2, v};

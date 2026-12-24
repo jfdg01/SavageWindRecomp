@@ -1,6 +1,7 @@
 // The commands of Vulkan 1.3's core that the renderer calls, through pointers (device.c vk13_load): the device's own on
 // a 1.3 driver, and on a 1.2 driver those of the extensions they were promoted from (VK_KHR_dynamic_rendering,
-// VK_KHR_synchronization2, VK_EXT_extended_dynamic_state and _state2), which have the same signatures. Include after
+// VK_KHR_synchronization2, VK_EXT_extended_dynamic_state and _state2), which have the same signatures (renderpass.c's own
+// for a driver without dynamic rendering, which also needs to know the views). Include after
 // vk.h in a file that calls any of them: the names below then go through the table.
 #pragma once
 #include "vk.h"
@@ -21,6 +22,8 @@ typedef struct {
     PFN_vkCmdSetStencilOp CmdSetStencilOp;
     PFN_vkCmdSetDepthBiasEnable CmdSetDepthBiasEnable;
     PFN_vkCmdSetPrimitiveRestartEnable CmdSetPrimitiveRestartEnable;
+    PFN_vkCreateImageView CreateImageView;
+    PFN_vkDestroyImageView DestroyImageView;
 } Vk13;
 extern Vk13 g_vk13;
 
@@ -39,3 +42,5 @@ extern Vk13 g_vk13;
 #define vkCmdSetStencilOp g_vk13.CmdSetStencilOp
 #define vkCmdSetDepthBiasEnable g_vk13.CmdSetDepthBiasEnable
 #define vkCmdSetPrimitiveRestartEnable g_vk13.CmdSetPrimitiveRestartEnable
+#define vkCreateImageView g_vk13.CreateImageView
+#define vkDestroyImageView g_vk13.DestroyImageView

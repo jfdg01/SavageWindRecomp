@@ -27,6 +27,7 @@
 #include "../../platform.h"
 #include "shaders.h"
 #include "vk.h"
+#include "vk13.h"
 #include "exec/internal.h"
 #include "exec_feedback.h"
 #include "bloom_scale.h"

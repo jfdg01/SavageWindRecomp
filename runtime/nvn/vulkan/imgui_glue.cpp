@@ -9,6 +9,7 @@ extern "C" {
 #include "vk.h"
 #include "record.h"
 #include "dummy_depth.h"
+#include "renderpass.h"
 }
 
 // Per ImGui context (the start screen and the in-game menu each have one, and the start screen comes back after an
@@ -33,6 +34,10 @@ extern "C" bool vk_imgui_backend_init(void) {
     ii.PipelineRenderingCreateInfo.colorAttachmentCount = 1;
     ii.PipelineRenderingCreateInfo.pColorAttachmentFormats = &g_vk.sc_format;
     if (g_vk.dummy_depth) ii.PipelineRenderingCreateInfo.depthAttachmentFormat = DUMMY_DEPTH_FORMAT;  // (the window's pass has it)
+    if (g_vk.render_passes) {
+        ii.UseDynamicRendering = false;
+        ii.RenderPass = rp_for_pipeline(&ii.PipelineRenderingCreateInfo, 1);
+    }
     vk_pipelines_enter();  // (it makes its pipeline in our cache)
     bool ok = ImGui_ImplVulkan_Init(&ii);
     vk_pipelines_leave();
