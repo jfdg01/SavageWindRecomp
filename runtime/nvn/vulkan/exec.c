@@ -4958,9 +4958,10 @@ static VkResult create_pipeline_in(const PipeState *k, VkShaderModule vsm, VkSha
     VkPipelineRenderingCreateInfo ri = {.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO,
                                         .colorAttachmentCount = k->ncolor, .pColorAttachmentFormats = k->color,
                                         .depthAttachmentFormat = k->depth, .stencilAttachmentFormat = k->stencil};
-    VkPipelineCreationFeedback fb = {0};
+    VkPipelineCreationFeedback fb = {0}, stage_fb[2] = {0};
     VkPipelineCreationFeedbackCreateInfo fci = {.sType = VK_STRUCTURE_TYPE_PIPELINE_CREATION_FEEDBACK_CREATE_INFO,
-                                                .pPipelineCreationFeedback = &fb};
+                                                .pPipelineCreationFeedback = &fb, .pipelineStageCreationFeedbackCount = 2,
+                                                .pPipelineStageCreationFeedbacks = stage_fb};
     // On AMD's Windows proprietary driver (e.g. RX 480 / Polaris), attaching VkPipelineCreationFeedbackCreateInfo
     // causes vkCreateGraphicsPipelines to crash inside amdvlk64.dll.
     void *pnext = &ri;
@@ -7321,9 +7322,10 @@ static void cs_make(CsBuild *c) {
         VkSpecializationMapEntry me[4] = {{0, 0, 4}, {1, 4, 4}, {2, 8, 4}, {GATHER_BIAS_ID, 12, 4}};
         struct { uint32_t local[3]; float bias; } sd = {{c->local[0], c->local[1], c->local[2]}, vk_gather_bias()};
         VkSpecializationInfo spec = {4, me, sizeof sd, &sd};
-        VkPipelineCreationFeedback fb = {0};
+        VkPipelineCreationFeedback fb = {0}, stage_fb = {0};
         VkPipelineCreationFeedbackCreateInfo fci = {.sType = VK_STRUCTURE_TYPE_PIPELINE_CREATION_FEEDBACK_CREATE_INFO,
-                                                    .pPipelineCreationFeedback = &fb};
+                                                    .pPipelineCreationFeedback = &fb, .pipelineStageCreationFeedbackCount = 1,
+                                                    .pPipelineStageCreationFeedbacks = &stage_fb};
         VkComputePipelineCreateInfo ci = {.sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO, .pNext = &fci,
                                           .stage = {.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
                                                     .stage = VK_SHADER_STAGE_COMPUTE_BIT, .module = m, .pName = "main",
