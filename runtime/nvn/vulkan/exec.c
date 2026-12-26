@@ -6974,7 +6974,6 @@ void vk_exec_reset(void) {
 
 // The 3D scene upscaled / sharpened for this draw (scene_post): sampled instead of the scene texture, at its scale.
 static void scene_post(Prog *pr, CmdRec *r);
-static bool up_one_aa;
 static void hdr_make_tonemap_prog(Prog *pr);
 static void save_view_png(TexBackend *b, VkImageView src, const char *path);
 static void fg_draw(Prog *pr, CmdRec *r);  // (frame generation, below: the camera, the depth, the HUD-less image)
@@ -9693,7 +9692,7 @@ have_pipe:
     uint64_t prof_t1_ = profd ? SDL_GetTicksNS() : 0;
     ProfZone pz6 = PZ_NOW();
     // (Video > Game's FXAA: fxaa_patch; off under an upscaler that anti-aliases, rt_temporal_upscaler)
-    drw.fxaa_off = fxaa_shader(g_cur_fs_hash) && (!g_settings.game_fxaa || rt_temporal_upscaler() || up_one_aa);
+    drw.fxaa_off = fxaa_shader(g_cur_fs_hash) && (!g_settings.game_fxaa || rt_temporal_upscaler());
     if (drw.fxaa_off) {
         static uint64_t logged[2];
         int i = g_cur_fs_hash == logged[0] ? -1 : !logged[0] ? 0 : g_cur_fs_hash == logged[1] ? -1 : !logged[1] ? 1 : -1;
@@ -10241,7 +10240,7 @@ static VkImageView raw_view(TexBackend *b) {
 // ---- post passes (Video tab "Anti-aliasing" / "Upscaler"): SMAA 1x at the game image's size, then AMD FSR 1 (EASU
 // upscale to the image's size in the window, RCAS sharpen) when it is smaller than its place in the window, as
 // metal.m does with MetalFX. Each pass: a fullscreen triangle into an RGBA8 image (gamma-encoded, like the input);
-// up to four inputs (bindings 0-3), sampled linear / clamp.
+// up to five inputs (bindings 0-4), sampled linear / clamp.
 static VkPipelineLayout post_layout;
 static VkDescriptorSetLayout post_set_layout;
 
@@ -10249,10 +10248,10 @@ static VkPipeline post_pipeline(const char *fs, VkFormat fmt) {
     static struct { const char *fs; VkFormat f; VkPipeline p; } cache[32];
     for (int i = 0; i < 32; i++) if (cache[i].p && cache[i].fs == fs && cache[i].f == fmt) return cache[i].p;
     if (!post_layout) {
-        VkDescriptorSetLayoutBinding b[4];
-        for (uint32_t i = 0; i < 4; i++)
+        VkDescriptorSetLayoutBinding b[5];
+        for (uint32_t i = 0; i < 5; i++)
             b[i] = (VkDescriptorSetLayoutBinding){i, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL};
-        VkDescriptorSetLayoutCreateInfo li = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .bindingCount = 4, .pBindings = b};
+        VkDescriptorSetLayoutCreateInfo li = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .bindingCount = 5, .pBindings = b};
         VK_CHECK(vkCreateDescriptorSetLayout(g_vk.dev, &li, NULL, &post_set_layout));
         VkPushConstantRange r = {VK_SHADER_STAGE_FRAGMENT_BIT, 0, 128};  // (32 bytes, or up to 128: post_pass_pc; fg_mv.frag 112)
         VkPipelineLayoutCreateInfo ci = {.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, .setLayoutCount = 1,
@@ -10296,7 +10295,7 @@ static VkPipeline post_pipeline(const char *fs, VkFormat fmt) {
 // 35: DLSS's motion vectors (dlss_scene); Mirrored world's flipped copies: 38 the scene's (scene_post), 41 the world
 // map's, 42 the minimap's (map_mirror_image), 39 / 40 the map zoom blur's and frame generation's (map_blur_mirror,
 // vk_fg_generate), 43 / 44 the pause menu without and with Link (pause_link_mirror).
-enum { POST_IMAGES = 49 };  // (mvec: 8 the object vectors, 9 the debug view, 10 the motion vectors, 11 / 12 TAA's
+enum { POST_IMAGES = 51 };  // (mvec: 8 the object vectors, 9 the debug view, 10 the motion vectors, 11 / 12 TAA's
                             //  history; FSR 3: 13 its output, 14 the depth, 15 the reactive mask; 16-31 TAA: mvec_taa; 36-37 GTAO)
 static TexBackend *post_image_ex(int i, uint32_t w, uint32_t h, VkFormat f, VkImageUsageFlags extra);
 static TexBackend *post_image(int i, uint32_t w, uint32_t h, VkFormat f) { return post_image_ex(i, w, h, f, 0); }
@@ -10515,8 +10514,8 @@ static VkImageView smaa_lut(int i) {
 static void post_draw(VkCommandBuffer cb, VkPipeline pipe, const VkImageView *srcs, int n, uint32_t dw, uint32_t dh,
                       const float *pc, uint32_t pc_bytes) {
     VkDescriptorSet ds = vk_alloc_set(post_set_layout);
-    VkDescriptorImageInfo ii[4];
-    VkWriteDescriptorSet w[4];
+    VkDescriptorImageInfo ii[5];
+    VkWriteDescriptorSet w[5];
     for (int i = 0; i < n; i++) {
         ii[i] = (VkDescriptorImageInfo){vk_default_sampler(true), srcs[i], VK_IMAGE_LAYOUT_GENERAL};
         w[i] = (VkWriteDescriptorSet){.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = ds, .dstBinding = (uint32_t)i,
@@ -10615,13 +10614,19 @@ static void cpost_pass(VkCommandBuffer cb, const char *cs, const VkImageView *sr
 
 static uint64_t smaa_scene_frame = ~0ull;
 static bool smaa_wanted(void) { return rt_antialias() == AA_SMAA && !rt_temporal_upscaler(); }
+static bool steady_wanted(void) { return g_settings.upscaler == UPSCALE_FSR1 && OPT_ON(FSR1_STEADY); }
 static bool smaa_final(void) { return smaa_wanted() && smaa_scene_frame != renderer_present_count(); }
+
+#define EASU_FLAT 0.02f
+#define RCAS_STOPS 1.2f
+#define RCAS_STOPS_STEADY 0.62f
+#define STEADY_NEW 0.2f
 
 static VkImageView smaa_reuse;
 
-static TexBackend *smaa_apply(VkCommandBuffer cb, TexBackend *b, VkImageView src, int first, VkFormat fmt, bool linear) {
+static TexBackend *smaa_apply(VkCommandBuffer cb, TexBackend *b, VkImageView src, int first, VkFormat fmt, float scene) {
     float w = (float)b->width, h = (float)b->height;
-    float m[8] = {1.0f / w, 1.0f / h, w, h, linear ? 1.0f : 0.0f};
+    float m[8] = {1.0f / w, 1.0f / h, w, h, scene};
     const VkFormat f8 = VK_FORMAT_R8G8B8A8_UNORM;
     TexBackend *edges = post_image(first, b->width, b->height, f8), *weights = post_image(first + 1, b->width, b->height, f8);
     TexBackend *out = post_image(first + 2, b->width, b->height, fmt);
@@ -10635,7 +10640,7 @@ static TexBackend *smaa_apply(VkCommandBuffer cb, TexBackend *b, VkImageView src
 
 static VkImageView smaa_image(VkCommandBuffer cb, TexBackend *b) {
     const VkFormat f = b->format == VK_FORMAT_R16G16B16A16_SFLOAT ? b->format : VK_FORMAT_R8G8B8A8_UNORM;
-    return post_view(smaa_apply(cb, b, raw_view(b), 0, f, false));
+    return post_view(smaa_apply(cb, b, raw_view(b), 0, f, 0));
 }
 
 // The view the present samples: the game image, or its anti-aliased / upscaled version. ow x oh: the whole image's
@@ -10661,10 +10666,10 @@ static VkImageView post_process(VkCommandBuffer cb, TexBackend *b, double ow_d, 
     if (fsr) {
         float iw = (float)b->width, ih = (float)b->height;
         TexBackend *e = post_image(3, ow, oh, VK_FORMAT_R8G8B8A8_UNORM), *r = post_image(4, ow, oh, VK_FORMAT_R8G8B8A8_UNORM);
-        float pe[8] = {iw / ow, ih / oh, 0.5f * iw / ow - 0.5f, 0.5f * ih / oh - 0.5f, iw, ih};
+        float pe[8] = {iw / ow, ih / oh, 0.5f * iw / ow - 0.5f, 0.5f * ih / oh - 0.5f, iw, ih, EASU_FLAT};
         VkImageView ei[3] = {v};
         post_pass(cb, "easu.frag", ei, 1, e, pe, false);
-        float pr[8] = {exp2f(-0.2f), 0, 0, 0, (float)ow, (float)oh};  // (sharpness 0.2 stops: AMD's default)
+        float pr[8] = {exp2f(-RCAS_STOPS), 0, 0, 0, (float)ow, (float)oh};
         VkImageView ri_[3] = {post_view(e)};
         post_pass(cb, "rcas.frag", ri_, 1, r, pr, false);
         v = post_view(r);
@@ -10986,11 +10991,19 @@ static int cam_best(uint32_t w, uint32_t h);
 static bool scene_camera_and_depth(uint32_t w, uint32_t h, TexBackend **out_db, float inv_proj[16], float *out_near,
                                    float *out_far);
 
+static TexBackend *scene_steady(VkCommandBuffer cb, TexBackend *color);
+
 static _Atomic int xess_failed;  // (xess_run: XeSS is not used again this run)
+
+static TexBackend *scene_root(VkCommandBuffer cb, VkImageView src, uint32_t w, uint32_t h, VkFormat f) {
+    static const float pc[8];
+    TexBackend *q = post_image(45, w, h, f);
+    post_pass(cb, "root.frag", &src, 1, q, pc, false);
+    return q;
+}
 
 static void scene_post(Prog *pr, CmdRec *r) {
     scene_up.t = NULL;
-    up_one_aa = false;
     if (g_settings.upscaler == UPSCALE_XESS && atomic_load(&xess_failed)) {
         g_settings.upscaler = upscaler_available(UPSCALE_FSR3) ? UPSCALE_FSR3 : UPSCALE_FSR1;
         LOG("[xess] failed: FSR %s instead\n", g_settings.upscaler == UPSCALE_FSR3 ? "3" : "1");
@@ -11072,17 +11085,26 @@ static void scene_post(Prog *pr, CmdRec *r) {
             src = post_view(ao_out);
             out = in = ao_out;
         }
+        bool gamma = false;
+        VkFormat gf = b->format == VK_FORMAT_B10G11R11_UFLOAT_PACK32 ? VK_FORMAT_A2B10G10R10_UNORM_PACK32 : b->format;
         if (grade) {
-            TexBackend *g = post_image(32, w, h, b->format);
+            gamma = baked && up && fsr;
+            gpc[11] = gamma ? 1.0f : 0.0f;
+            TexBackend *g = post_image(32, w, h, gamma ? gf : b->format);
             VkImageView gi[3] = {src, lut};
             gp_mark(cb, "colour grading%s", lut ? " + LUT" : "");
             post_pass_pc(cb, baked ? "grade_bake.frag" : lut ? "grade_lut.frag" : "grade.frag", gi, lut ? 2 : 1, g, gpc, sizeof gpc, false);
             src = post_view(g);
             out = in = g;
         }
+        if (up && fsr && !gamma) {
+            out = in = scene_root(cb, src, w, h, gf);
+            src = post_view(out);
+            gamma = true;
+        }
         if (smaa) {
             gp_mark(cb, "scene SMAA");
-            out = in = smaa_apply(cb, b, src, 46, b->format, true);
+            out = in = smaa_apply(cb, b, src, 46, gamma ? gf : b->format, gamma ? 1 : 2);
             src = post_view(out);
             smaa_scene_frame = renderer_present_count();
         }
@@ -11110,38 +11132,22 @@ static void scene_post(Prog *pr, CmdRec *r) {
                 dlss = false, up = true;  // (FSR 1 for this frame)
             }
         }
-        if (up && g_vk.render_passes && OPT_ON(UP_ONE_PASS)) {
-            gp_mark(cb, "scene one-pass upscale");
-            TexBackend *q = post_image(45, b->width, b->height, b->format), *o = post_image(6, ow, oh, b->format);
-            float pq[8] = {(float)b->width, (float)b->height, 1.0f + g_settings.sharpening / 10.0f, 0, (float)ow, (float)oh};
-            up_one_aa = g_settings.game_fxaa;
-            post_pass(cb, up_one_aa ? "root_aa.frag" : "root.frag", &src, 1, q, pq, false);
-            VkImageView qi = post_view(q);
-            post_pass(cb, "up_one.frag", &qi, 1, o, pq, false);
-            src = post_view(o);
-            out = o;
-            w = ow; h = oh;
-            up = cas = false;
-        }
         if (up) {
             gp_mark(cb, "scene FSR 1");
-            TexBackend *e = post_image(5, ow, oh, b->format), *o = post_image(6, ow, oh, b->format);
+            if (!gamma) {
+                in = scene_root(cb, src, w, h, gf);
+                src = post_view(in);
+            }
+            TexBackend *steady = !taa && steady_wanted() ? scene_steady(cb, in) : NULL;
+            if (steady) src = post_view(steady);
+            TexBackend *e = post_image(5, ow, oh, gf), *o = post_image(6, ow, oh, b->format);
             float iw = (float)b->width, ih = (float)b->height;
-            // (the scene is linear light - the composite gamma-encodes it -: EASU and RCAS work on its gamma 2.0 in
-            // between, b.z = 1; SAVAGEWIND_SCENE_FSR_LINEAR=1: in linear light, as before)
-            static int lin = -1;
-            if (lin < 0) lin = getenv("SAVAGEWIND_SCENE_FSR_LINEAR") != NULL;
-            float g2 = lin ? 0.0f : 1.0f;
-            float pe[8] = {iw / ow, ih / oh, 0.5f * iw / ow - 0.5f, 0.5f * ih / oh - 0.5f, iw, ih, g2};
-            VkImageView in[3] = {src};
-            post_pass(cb, "easu.frag", in, 1, e, pe, false);
-            // (sharpness in stops: AMD's default 0.2. With Sharpening on, a CAS pass followed at the full size, a
-            // second sharpener over this one (0.18 ms of the Steam Deck's GPU a frame): the setting goes into RCAS
-            // instead, from 0.2 stops at 0 down to 0 stops, its sharpest, at 10, and no CAS pass follows.
-            // OPT FSR1_ONE_SHARPEN off: both passes, as before)
+            float pe[8] = {iw / ow, ih / oh, 0.5f * iw / ow - 0.5f, 0.5f * ih / oh - 0.5f, iw, ih, EASU_FLAT};
+            VkImageView ei[3] = {src};
+            post_pass(cb, "easu.frag", ei, 1, e, pe, false);
             bool one = cas && OPT_ON(FSR1_ONE_SHARPEN);
-            float stops = one ? 0.2f * (1.0f - g_settings.sharpening / 10.0f) : 0.2f;
-            float pr_[8] = {exp2f(-stops), 0, 0, 0, (float)ow, (float)oh, g2};
+            float stops = (steady ? RCAS_STOPS_STEADY : RCAS_STOPS) * (one ? 1.0f - g_settings.sharpening / 10.0f : 1.0f);
+            float pr_[8] = {exp2f(-stops), 0, 0, 0, (float)ow, (float)oh, 1.0f};
             VkImageView ri[3] = {post_view(e)};
             post_pass(cb, "rcas.frag", ri, 1, o, pr_, false);
             src = post_view(o);
@@ -11185,7 +11191,7 @@ static void scene_post(Prog *pr, CmdRec *r) {
                 mkdir("build/frames", 0755);
                 save_view_png(b, vk_image_view(b, VK_IMAGE_VIEW_TYPE_2D, b->format, 0, 1, 0, 1, id, VK_IMAGE_ASPECT_COLOR_BIT),
                               "build/frames/scene_in.png");
-                if (up) save_view_png(post_image(5, ow, oh, b->format), post_view(post_image(5, ow, oh, b->format)),
+                if (up) save_view_png(post_image(5, ow, oh, gf), post_view(post_image(5, ow, oh, gf)),
                                       "build/frames/scene_easu.png");
                 if (out) save_view_png(out, post_view(out), "build/frames/scene_out.png");
                 cb = vk_cmd();
@@ -11302,7 +11308,7 @@ static void fg_before_draw(void) {
 }
 
 static void fg_draw(Prog *pr, CmdRec *r) {
-    if (!g_fg_want && !dlss_wanted() && !rt_xess() && !g_settings.finer_ao) return;  // (DLSS's and XeSS's camera vectors: dlss_scene and
+    if (!g_fg_want && !dlss_wanted() && !rt_xess() && !g_settings.finer_ao && !steady_wanted()) return;  // (DLSS's and XeSS's camera vectors: dlss_scene and
                                                              //  fsr3_scene's XeSS branch make them the same way)
     uint64_t fnow = renderer_present_count();
     if (fg.frame_id != fnow) {
@@ -11502,7 +11508,7 @@ static struct {
 // At the game's present (device.c), outside the window image's rendering: the frames between the previous one and
 // t (b: its image) into gens[], in order; how many (DLSS: Video > Frame generation multiplier - 1, FSR 3: 1), or 0
 // (not wanted, or this frame lacks what it needs: the next one starts over).
-static struct { TexBackend *out, *color; VkImageView in[3]; float pc[8]; } fg_late;
+static struct { TexBackend *out, *color; VkImageView in[4]; float pc[8]; } fg_late;
 
 int vk_fg_generate(NvnTexture *t, TexBackend *b, TexBackend **gens) {
     fg_late.out = NULL;
@@ -11656,9 +11662,11 @@ int vk_fg_generate(NvnTexture *t, TexBackend *b, TexBackend **gens) {
                 memcpy(d.cam_right, right, sizeof right), memcpy(d.cam_fwd, fwd, sizeof fwd);
                 ok = vk_dlssg_dispatch(cb, &d);
             } else if (g_vk.render_passes && OPT_ON(FG_WARP)) {
-                VkImageView wi[3] = {raw_view(hudless), raw_view(color), post_view(mv)};
+                static const VkComponentMapping id = {0};
+                VkImageView wi[4] = {raw_view(hudless), raw_view(color), post_view(mv),
+                                     vk_image_view(db, VK_IMAGE_VIEW_TYPE_2D, db->format, 0, 1, 0, 1, id, VK_IMAGE_ASPECT_DEPTH_BIT)};
                 float wp[8] = {objv ? -0.25f : 0.5f, objv ? 0.25f : 0.5f, 0, 0, (float)b->width, (float)b->height};
-                if (mirrored) post_pass(cb, "fg_warp.frag", wi, 3, o, wp, false);
+                if (mirrored) post_pass(cb, "fg_warp.frag", wi, 4, o, wp, false);
                 else {
                     fg_late.out = o;
                     fg_late.color = color;
@@ -11725,9 +11733,55 @@ static struct {
     float prev_pos[3], prev_fwd[3], prev_link[3];
     bool have_prev, have_prev_link;
     uint64_t frame;  // (renderer_present_count() of the last frame DLSS ran in)
-} dl;
+} dl, steady_cam;
 
 static bool dlss_wanted(void) { return g_settings.upscaler == UPSCALE_DLSS && vk_dlss_available(); }
+
+static TexBackend *scene_steady(VkCommandBuffer cb, TexBackend *color) {
+    static struct { uint64_t frame; uint32_t w, h; VkFormat f; int now; } past = {.frame = ~0ull};
+    uint64_t frame = renderer_present_count();
+    uint32_t w = color->width, h = color->height;
+    int best = cam_best(w, h);
+    TexBackend *db = best >= 0 ? vk_tex(fg.cand[best].depth, true) : NULL;
+    if (!db || !(db->aspect & VK_IMAGE_ASPECT_DEPTH_BIT)) return NULL;
+    bool same = past.w == w && past.h == h && past.f == color->format;
+    if (same && past.frame == frame) return post_image(49 + past.now, w, h, color->format);
+    const float *m = fg.cand[best].m;
+    double vp[16];
+    for (int i = 0; i < 16; i++) vp[i] = m[12 + i];
+    float pos[3] = {m[47], m[51], m[55]}, fwd[3] = {-m[46], -m[50], -m[54]};
+    float dp = 0, dot = 0;
+    for (int k = 0; k < 3; k++) dp += (pos[k] - steady_cam.prev_pos[k]) * (pos[k] - steady_cam.prev_pos[k]), dot += fwd[k] * steady_cam.prev_fwd[k];
+    bool reset = !same || past.frame + 1 != frame || !steady_cam.have_prev || steady_cam.frame + 1 != frame || dp > 100 || dot < 0.82f;
+    if (reset) memcpy(steady_cam.prev_vp, vp, sizeof vp);
+    bool link = fg.cand[best].has_link && !reset && steady_cam.have_prev_link;
+    TexBackend *mv = post_image_ex(35, w, h, VK_FORMAT_R16G16_SFLOAT, VK_IMAGE_USAGE_TRANSFER_DST_BIT);
+    gp_mark(cb, "scene FSR 1: motion vectors");
+    steady_cam.have_prev = cam_motion(cb, m, steady_cam.prev_vp, link ? fg.cand[best].link : NULL, steady_cam.prev_link, db, mv);
+    if (!steady_cam.have_prev) return NULL;
+    if (!reset) {
+        cam_mv_cache.frame = frame;
+        cam_mv_cache.db = db;
+        cam_mv_cache.mv = mv;
+        memcpy(cam_mv_cache.prev_vp, steady_cam.prev_vp, sizeof cam_mv_cache.prev_vp);
+        cam_mv_cache.has_prev_link = link;
+        if (link) memcpy(cam_mv_cache.prev_link, steady_cam.prev_link, sizeof cam_mv_cache.prev_link);
+    }
+    steady_cam.frame = frame;
+    memcpy(steady_cam.prev_vp, vp, sizeof vp);
+    memcpy(steady_cam.prev_pos, pos, sizeof pos), memcpy(steady_cam.prev_fwd, fwd, sizeof fwd);
+    steady_cam.have_prev_link = fg.cand[best].has_link;
+    memcpy(steady_cam.prev_link, fg.cand[best].link, sizeof steady_cam.prev_link);
+    static const VkComponentMapping id = {0};
+    int now = !past.now;
+    TexBackend *o = post_image(49 + now, w, h, color->format);
+    VkImageView in[4] = {post_view(color), post_view(mv), post_view(post_image(49 + past.now, w, h, color->format)),
+                         vk_image_view(db, VK_IMAGE_VIEW_TYPE_2D, db->format, 0, 1, 0, 1, id, VK_IMAGE_ASPECT_DEPTH_BIT)};
+    float pc[8] = {(float)w, (float)h, 0.02f, 0.1f, reset ? 1.0f : STEADY_NEW};
+    post_pass(cb, "steady.frag", in, 4, o, pc, false);
+    past.frame = frame, past.w = w, past.h = h, past.f = color->format, past.now = now;
+    return o;
+}
 
 // color (the scene, graded or not) to ow x oh: DLSS's output (post image 9), or NULL (no depth of the scene's size, or
 // NGX failed: FSR 1 for this frame; FSR 1 from then on when NGX can't make DLSS at all). XeSS (UPSCALE_XESS) shares
@@ -12224,18 +12278,18 @@ void vk_present_draw(VkCommandBuffer cb, TexBackend *b, float vx, float vy, floa
             smaa_reuse = smaa_image(cb, fg_late.color);
             vk_full_barrier(cb);
             vk_frame_resume();
-            VkImageView in[4] = {fg_late.in[0], fg_late.in[1], fg_late.in[2], smaa_reuse};
-            post_draw(cb, pipe, in, 4, b->width, b->height, fg_late.pc, 32);
+            VkImageView in[5] = {fg_late.in[0], fg_late.in[1], fg_late.in[2], fg_late.in[3], smaa_reuse};
+            post_draw(cb, pipe, in, 5, b->width, b->height, fg_late.pc, 32);
             return;
         }
         if (whole && !smaa_final() && !colour_vision_matrix(cm)) {
-            post_draw(cb, post_pipeline("fg_warp.frag", vk_frame_format()), fg_late.in, 3, b->width, b->height, fg_late.pc, 32);
+            post_draw(cb, post_pipeline("fg_warp.frag", vk_frame_format()), fg_late.in, 4, b->width, b->height, fg_late.pc, 32);
             return;
         }
         extern void vk_frame_suspend(void);
         extern void vk_frame_resume(void);
         vk_frame_suspend();
-        post_pass(cb, "fg_warp.frag", fg_late.in, 3, b, fg_late.pc, false);
+        post_pass(cb, "fg_warp.frag", fg_late.in, 4, b, fg_late.pc, false);
         vk_full_barrier(cb);
         vk_frame_resume();
     }

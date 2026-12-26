@@ -9,6 +9,7 @@
 #include <stdbool.h>
 
 #define BENCHOPT_LIST(X) \
+    X(FSR1_STEADY, "fsr1_steady", "FSR 1: the scene is averaged with its earlier frames along the camera's motion vectors before it is enlarged, so grass and edges stop flickering in motion") \
     X(FSR1_ONE_SHARPEN, "fsr1_one_sharpen", "FSR 1: the sharpening setting goes into RCAS, no CAS pass after it") \
     X(CAS_NOISE, "cas_noise", "sharpening without TAA: CAS leaves a lone pixel alone (RCAS's noise measure), far detail doesn't turn to flickering dots") \
     X(SHADOW_TWIN_LAYER, "shadow_twin_layer", "shadow copy: only the layer a pass wrote goes to its depth twin") \
@@ -46,7 +47,6 @@
     X(BLACK_FPS, "black_fps", "the frame rate cap of the black screen of a load, with load_fast on (1: 120 on an integrated GPU, no cap on others; 0: no cap)") \
     X(GCOPY_TAGS, "gcopy_tags", "the guest copy table (cpuopts bit 64) looked up through a 64 KB tag array: one cache line a lookup, a way's entry read only on a key match (the same entries and answers). Measured at 15 W, in one start: castle +0.55% fps, render thread -0.7%; Kakariko +0.14% fps, render -0.6%") \
     X(GRADE_BAKE, "grade_bake", "colour grading: contrast, LUT and its strength baked into one 64^3 table, one fetch a pixel in place of the curves (0: computed a pixel at a time)") \
-    X(UP_ONE_PASS, "up_one_pass", "FSR 1's EASU and RCAS replaced by one pass that corrects the bilinear picture at the edges, from the green channel") \
     X(FG_WARP, "fg_warp", "frame generation: the frame moved back half a step along the camera's motion vectors, in place of FSR 3's optical flow and interpolation") \
     X(SMAA_ONCE, "smaa_once", "SMAA with fg_warp: the game's frame is smoothed once and the generated frame is moved from the result, in place of a run on each") \
     X(SMAA_SCENE, "smaa_scene", "SMAA runs on the 3D scene at its own size, before it is enlarged and the HUD is drawn, on drivers without dynamic rendering") \
