@@ -39,8 +39,6 @@ typedef struct {
     uint32_t qfam, qfam_count;
     VmaAllocator vma;
     VkPhysicalDeviceProperties props;
-    bool render_passes;
-    bool feedback_general;
     bool api12;                // a Vulkan 1.2 driver with the extensions 1.3 made core (device.c api12_usable, vk13.h)
     bool is_mali;              // Arm Mali (vendor 0x13B5): the Mali-only paths' default (tiler / non-coherent workarounds)
     VkPipelineCache pcache;
@@ -66,7 +64,6 @@ typedef struct {
     bool dmabuf;               // memory exported as dma-bufs (Linux: the guest heap, exec.c backend_heap_set)
     bool radv;                 // the driver is Mesa's RADV
     bool turnip;               // the driver is Mesa's Turnip (Qualcomm Adreno; exec.c ubo_dynamic_mark_stage)
-    bool nvk;
     bool amd_proprietary;      // the driver is AMD's own (Windows; textures.c's cube-compatible rule, #59)
     bool amd_sc;               // ... with its own shader compiler, not LLPC (RX 6000 and older: spirv.c, precompile.c)
     bool moltenvk;             // the driver is MoltenVK (macOS, on Metal: strict output types, no integer blending)

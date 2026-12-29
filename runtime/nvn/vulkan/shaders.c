@@ -1286,14 +1286,7 @@ static const char *builtin_src(const char *name, int *stage) {
                 "layout(push_constant) uniform P { vec4 a; vec4 b; } pc;\n"
                 "#define SMAA_RT_METRICS pc.a\n"
                 "#define SMAA_GLSL_4\n"
-                "#define SMAA_THRESHOLD (pc.b.x > 0.5 ? 0.05 : 0.1)\n"
-                "#define SMAA_MAX_SEARCH_STEPS 16\n"
-                "#define SMAA_MAX_SEARCH_STEPS_DIAG 8\n"
-                "#define SMAA_CORNER_ROUNDING 25\n";
-            static const char *gamma =
-                "vec4 enc(vec4 c) { return pc.b.x > 1.5 ? sqrt(clamp(c, 0.0, 1.0)) : c; }\n"
-                "#define texture(t, uv) enc(texture(t, uv))\n";
-            const char *pre = k ? "" : gamma;
+                "#define SMAA_PRESET_HIGH\n";
             static const char *mains[3] = {
                 "layout(set = 0, binding = 0) uniform sampler2D t0;\n"
                 "layout(location = 0) out vec4 o;\n"
@@ -1301,7 +1294,7 @@ static const char *builtin_src(const char *name, int *stage) {
                 "  vec2 uv = gl_FragCoord.xy * SMAA_RT_METRICS.xy;\n"
                 "  vec4 off[3];\n"
                 "  SMAAEdgeDetectionVS(uv, off);\n"
-                "  o = vec4(pc.b.x > 0.5 ? SMAAColorEdgeDetectionPS(uv, off, t0) : SMAALumaEdgeDetectionPS(uv, off, t0), 0.0, 0.0);\n"
+                "  o = vec4(SMAALumaEdgeDetectionPS(uv, off, t0), 0.0, 0.0);\n"
                 "}\n",
                 "layout(set = 0, binding = 0) uniform sampler2D t0;\n"
                 "layout(set = 0, binding = 1) uniform sampler2D t1;\n"
@@ -1322,9 +1315,9 @@ static const char *builtin_src(const char *name, int *stage) {
                 "  SMAANeighborhoodBlendingVS(uv, off);\n"
                 "  o = vec4(SMAANeighborhoodBlendingPS(uv, off, t0, t1).rgb, 1.0);\n"
                 "}\n"};
-            size_t n = strlen(head) + strlen(pre) + strlen(smaa_hlsl_src) + strlen(mains[k]) + 1;
+            size_t n = strlen(head) + strlen(smaa_hlsl_src) + strlen(mains[k]) + 1;
             src[k] = malloc(n);
-            snprintf(src[k], n, "%s%s%s%s", head, pre, smaa_hlsl_src, mains[k]);
+            snprintf(src[k], n, "%s%s%s", head, smaa_hlsl_src, mains[k]);
         }
         return src[k];
     }
@@ -1641,28 +1634,6 @@ static const char *builtin_src(const char *name, int *stage) {
     "          textureLod(" tex ", t12, 0.0).rgb * c + textureLod(" tex ", vec2(t3.x, t12.y), 0.0).rgb * d +\n" \
     "          textureLod(" tex ", vec2(t12.x, t3.y), 0.0).rgb * e) / (a + b + c + d + e);\n"                   \
     "}\n"
-#define HALF_BACK \
-    "vec2 back(vec2 uv) {\n" \
-    "  vec2 n = vec2(textureSize(mv, 0)), px = 1.0 / n, c[5];\n" \
-    "  ivec2 top = ivec2(n) - 1;\n" \
-    "#define V(p) (texelFetch(mv, clamp(ivec2(p), ivec2(0), top), 0).xy * pc.a.xy)\n" \
-    "  c[0] = V(uv * n), c[1] = V(uv * n - vec2(24, 0)), c[2] = V(uv * n + vec2(24, 0));\n" \
-    "  c[3] = V(uv * n - vec2(0, 24)), c[4] = V(uv * n + vec2(0, 24));\n" \
-    "  vec2 lo = min(min(min(c[0], c[1]), min(c[2], c[3])), c[4]), hi = max(max(max(c[0], c[1]), max(c[2], c[3])), c[4]);\n" \
-    "  if (all(lessThan((hi - lo) * n, vec2(1.0)))) return uv - textureLod(mv, uv - textureLod(mv, uv, 0.0).xy * pc.a.xy, 0.0).xy * pc.a.xy;\n" \
-    "  float near = 2.0, far = -1.0;\n" \
-    "  vec2 hit = uv, behind = uv;\n" \
-    "  for (int i = 0; i < 5; i++) {\n" \
-    "    vec2 q = uv - c[i], t = floor(q * n) + 0.5, at = t;\n" \
-    "    vec4 a = textureGather(depth, (t - 0.5) * px), b = textureGather(depth, (t + 0.5) * px);\n" \
-    "    float z = a.y;\n" \
-    "#define NEAR(d, x, y) if (d < z) { z = d; at = t + vec2(x, y); }\n" \
-    "    NEAR(a.x, -1, 0) NEAR(a.z, 0, -1) NEAR(a.w, -1, -1) NEAR(b.x, 0, 1) NEAR(b.y, 1, 1) NEAR(b.z, 1, 0)\n" \
-    "    if (all(lessThan(abs(V(at) - c[i]) * n, vec2(0.75)))) { if (z < near) near = z, hit = q; }\n" \
-    "    else if (z > far) far = z, behind = q;\n" \
-    "  }\n" \
-    "  return near < 2.0 ? hit : behind;\n" \
-    "}\n"
     if (!strcmp(name, "steady.frag")) {
         *stage = STAGE_FRAGMENT;
         return "#version 450\n"
@@ -1691,50 +1662,6 @@ static const char *builtin_src(const char *name, int *stage) {
                "  o.rgb = mix(k, c, mix(pc.b.x, 0.8, smoothstep(pc.a.z, pc.a.w, max(off.r, max(off.g, off.b)))));\n"
                "}\n";
     }
-    if (!strcmp(name, "fg_warp.frag")) {
-        *stage = STAGE_FRAGMENT;
-        return "#version 450\n"
-               "layout(set = 0, binding = 0) uniform sampler2D scene;\n"
-               "layout(set = 0, binding = 1) uniform sampler2D full;\n"
-               "layout(set = 0, binding = 2) uniform sampler2D mv;\n"
-               "layout(set = 0, binding = 3) uniform sampler2D depth;\n"
-               "layout(push_constant) uniform P { vec4 a; vec4 b; } pc;\n"
-               "layout(location = 0) out vec4 o;\n"
-               PAST_TAPS("scene", "pc.b.xy")
-               HALF_BACK
-               "void main() {\n"
-               "  vec2 uv = gl_FragCoord.xy / pc.b.xy;\n"
-               "  vec2 p = 1.0 - abs(1.0 - abs(back(uv)));\n"
-               "  vec4 f = texelFetch(full, ivec2(gl_FragCoord.xy), 0);\n"
-               "  vec3 d = abs(f.rgb - texelFetch(scene, ivec2(gl_FragCoord.xy), 0).rgb);\n"
-               "  float hud = smoothstep(0.01, 0.06, max(d.r, max(d.g, d.b)));\n"
-               "  o = vec4(mix(max(past(p), vec3(0.0)), f.rgb, hud), 1.0);\n"
-               "}\n";
-    }
-    if (!strcmp(name, "fg_warp_aa.frag")) {
-        *stage = STAGE_FRAGMENT;
-        return "#version 450\n"
-               "layout(set = 0, binding = 0) uniform sampler2D scene;\n"
-               "layout(set = 0, binding = 1) uniform sampler2D full;\n"
-               "layout(set = 0, binding = 2) uniform sampler2D mv;\n"
-               "layout(set = 0, binding = 3) uniform sampler2D depth;\n"
-               "layout(set = 0, binding = 4) uniform sampler2D smooth_full;\n"
-               "layout(push_constant) uniform P { vec4 a; vec4 b; } pc;\n"
-               "layout(location = 0) out vec4 o;\n"
-               PAST_TAPS("smooth_full", "pc.b.xy")
-               HALF_BACK
-               "float hud(vec3 d) { d = abs(d); return smoothstep(0.01, 0.06, max(d.r, max(d.g, d.b))); }\n"
-               "void main() {\n"
-               "  ivec2 i = ivec2(gl_FragCoord.xy);\n"
-               "  vec2 uv = gl_FragCoord.xy / pc.b.xy;\n"
-               "  vec2 p = 1.0 - abs(1.0 - abs(back(uv)));\n"
-               "  vec3 s = textureLod(scene, p, 0.0).rgb;\n"
-               "  vec3 moved = mix(max(past(p), vec3(0.0)), s, hud(textureLod(full, p, 0.0).rgb - s));\n"
-               "  float here = hud(texelFetch(full, i, 0).rgb - texelFetch(scene, i, 0).rgb);\n"
-               "  o = vec4(mix(moved, texelFetch(smooth_full, i, 0).rgb, here), 1.0);\n"
-               "}\n";
-    }
-#undef HALF_BACK
 #undef PAST_TAPS
     if (!strcmp(name, "root.frag")) {
         *stage = STAGE_FRAGMENT;
@@ -1798,9 +1725,8 @@ static const char *builtin_src(const char *name, int *stage) {
                "}\n"
                "void main() {\n"
                "  vec2 px = 1.0 / pc.dims.xy;\n"
-               "  vec2 fc = floor(gl_FragCoord.xy) * pc.params.x + 0.5;\n"
-               "  vec2 uv = fc * px;\n"
-               "  float dc = texelFetch(depth_tex, ivec2(fc), 0).r;\n"
+               "  vec2 uv = gl_FragCoord.xy * px;\n"
+               "  float dc = texelFetch(depth_tex, ivec2(gl_FragCoord.xy), 0).r;\n"
                "  if (dc >= 0.9999) { o = vec4(1.0); return; }\n"
                "  vec3 P = vpos(uv);\n"
                "  float dist = abs(P.z);\n"
@@ -1852,16 +1778,14 @@ static const char *builtin_src(const char *name, int *stage) {
                "  float zc = texelFetch(depth_tex, p, 0).r;\n"
                "  if (zc >= 0.9999) { o = col; return; }\n"
                "  float sum = 0.0, wsum = 0.0;\n"
-               "  int s = int(pc.params.z), n = s > 1 ? 1 : 2;\n"
-               "  ivec2 lim = textureSize(ao_tex, 0) - 1;\n"
+               "  ivec2 lim = ivec2(pc.dims.xy) - 1;\n"
                "  float inv_d = 1.0 / max(1.0 - zc, 1e-4);\n"
-               "  for (int y = -n; y <= n; y++) {\n"
-               "    for (int x = -n; x <= n; x++) {\n"
-               "      ivec2 sp = clamp(p / s + ivec2(x, y), ivec2(0), lim);\n"
-               "      float zs = texelFetch(depth_tex, sp * s, 0).r;\n"
+               "  for (int y = -2; y <= 2; y++) {\n"
+               "    for (int x = -2; x <= 2; x++) {\n"
+               "      ivec2 sp = clamp(p + ivec2(x, y), ivec2(0), lim);\n"
+               "      float zs = texelFetch(depth_tex, sp, 0).r;\n"
                "      float dz = (zc - zs) * inv_d;\n"
-               "      vec2 at = vec2(p / s * s + ivec2(x, y) * s - p);\n"
-               "      float w = exp(-dz * dz * pc.params.y) * exp(-0.12 * dot(at, at));\n"
+               "      float w = exp(-dz * dz * pc.params.y) * exp(-0.12 * float(x * x + y * y));\n"
                "      sum += texelFetch(ao_tex, sp, 0).r * w;\n"
                "      wsum += w;\n"
                "    }\n"

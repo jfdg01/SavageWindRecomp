@@ -36,7 +36,6 @@
 #include "vram.h"
 #include "record.h"
 #include "vk13.h"
-#include "renderpass.h"
 #include "cache_gate.h"
 #include "dummy_depth.h"
 #include "fsr_api.h"
@@ -225,21 +224,19 @@ static void create_instance(void) {
     }
 }
 
-bool vk_api12(void) { return g_vk.api12; }
-bool vk_ffx(void) { return !g_vk.api12 || g_vk.props.vendorID == 0x10DE; }
+bool vk_api12(void) { return g_vk.api12; }  // (the C++ files: FSR 3 and frame generation stay off on a 1.2 driver)
 
 static bool has_ext(VkExtensionProperties *e, uint32_t n, const char *name) {
     for (uint32_t i = 0; i < n; i++) if (!strcmp(e[i].extensionName, name)) return true;
     return false;
 }
 
-// A Vulkan 1.2 driver is taken when it has, as extensions, what the renderer uses of 1.3's core: synchronization2 and
-// the extended dynamic state (both); without dynamic rendering, renderpass.c does it with render passes. The commands
-// then go through their KHR / EXT names
+// A Vulkan 1.2 driver is taken when it has, as extensions, what the renderer uses of 1.3's core: dynamic rendering,
+// synchronization2 and the extended dynamic state (both). The commands then go through their KHR / EXT names
 // (vk13.h), the shaders are compiled to SPIR-V 1.5 (spirv.c), and the graphics pipeline libraries, FSR 3 and frame
 // generation stay off. Each extension missing is logged, so a report from such a card says what its driver lacks.
 // SAVAGEWIND_VK_API12=1: a 1.3 driver used that way (testing; with the validation layer, every use of 1.3's core is
-// reported). =2: and taken as one without dynamic rendering.
+// reported). =2: and taken as one without dynamic rendering, to see the error a card with such a driver gets.
 // `why` gets what the driver lacks, for the error when no GPU is usable (pick_device).
 static void why_add(char *why, size_t cap, const char *fmt, ...) {
     size_t l = strlen(why);
@@ -249,7 +246,7 @@ static void why_add(char *why, size_t cap, const char *fmt, ...) {
     vsnprintf(why + l, cap - l, fmt, ap);
     va_end(ap);
 }
-static const char *const k_api12_ext[] = {VK_KHR_SYNCHRONIZATION_2_EXTENSION_NAME,
+static const char *const k_api12_ext[] = {VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME, VK_KHR_SYNCHRONIZATION_2_EXTENSION_NAME,
                                           VK_EXT_EXTENDED_DYNAMIC_STATE_EXTENSION_NAME,
                                           VK_EXT_EXTENDED_DYNAMIC_STATE_2_EXTENSION_NAME};
 static bool api12_usable(VkPhysicalDevice pd, uint32_t index, char *why, size_t cap) {
@@ -260,7 +257,7 @@ static bool api12_usable(VkPhysicalDevice pd, uint32_t index, char *why, size_t 
     vkEnumerateDeviceExtensionProperties(pd, NULL, &ne, ep);
     bool ok = true;
     for (size_t i = 0; i < sizeof k_api12_ext / sizeof *k_api12_ext; i++)
-        if (!has_ext(ep, ne, k_api12_ext[i])) {
+        if (!has_ext(ep, ne, k_api12_ext[i]) || (api12_forced() == 2 && !i)) {
             LOG("[vk] gpu %u: a Vulkan 1.2 driver without %s\n", index, k_api12_ext[i]);
             why_add(why, cap, "%s%s", ok ? "" : ", ", k_api12_ext[i]);
             ok = false;
@@ -276,16 +273,8 @@ static void vk13_load(void) {
     g_vk13.field = (PFN_vk##core)vkGetDeviceProcAddr(g_vk.dev, k ? "vk" #old : "vk" #core); \
     if (!g_vk13.field) FATAL("the Vulkan driver has no %s\n", k ? "vk" #old : "vk" #core);
     FN(QueueSubmit2, QueueSubmit2, QueueSubmit2KHR)
-    if (g_vk.render_passes) {
-        rp_load(&g_vk13.CmdBeginRendering, &g_vk13.CmdEndRendering);
-        g_vk13.CreateImageView = rp_create_view;
-        g_vk13.DestroyImageView = rp_destroy_view;
-    } else {
-        FN(CmdBeginRendering, CmdBeginRendering, CmdBeginRenderingKHR)
-        FN(CmdEndRendering, CmdEndRendering, CmdEndRenderingKHR)
-        FN(CreateImageView, CreateImageView, CreateImageView)
-        FN(DestroyImageView, DestroyImageView, DestroyImageView)
-    }
+    FN(CmdBeginRendering, CmdBeginRendering, CmdBeginRenderingKHR)
+    FN(CmdEndRendering, CmdEndRendering, CmdEndRenderingKHR)
     FN(CmdPipelineBarrier2, CmdPipelineBarrier2, CmdPipelineBarrier2KHR)
     FN(CmdWriteTimestamp2, CmdWriteTimestamp2, CmdWriteTimestamp2KHR)
     FN(CmdSetCullMode, CmdSetCullMode, CmdSetCullModeEXT)
@@ -405,7 +394,7 @@ static void pick_device(void) {
     g_vk.api12 = g_vk.props.apiVersion < VK_API_VERSION_1_3 || api12_forced();
     if (g_vk.api12)
         LOG("[vk] a Vulkan 1.2 driver%s: 1.3's commands through their extensions, SPIR-V 1.5, no pipeline libraries, "
-            "%s\n", api12_forced() ? " (SAVAGEWIND_VK_API12)" : "", vk_ffx() ? "no FSR 4" : "no FSR 3");
+            "no FSR 3\n", api12_forced() ? " (SAVAGEWIND_VK_API12)" : "");
     g_vk.is_mali = g_vk.props.vendorID == 0x13B5;  // (Arm)
 #ifdef _WIN32
     {   // sparse_heap = auto: only an Intel integrated GPU whose shared memory can't hold the whole guest heap
@@ -757,8 +746,6 @@ static void create_device(void) {
     vkEnumerateDeviceExtensionProperties(g_vk.phys, NULL, &ne, NULL);
     VkExtensionProperties *ep = calloc(ne, sizeof *ep);
     vkEnumerateDeviceExtensionProperties(g_vk.phys, NULL, &ne, ep);
-    g_vk.render_passes = g_vk.api12 && (api12_forced() == 2 || !has_ext(ep, ne, VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME));
-    if (g_vk.render_passes) LOG("[vk] no dynamic rendering: render passes\n");
     // Intel XeSS (vulkan/xess.h): its own device extensions (VK_EXT_mutable_descriptor_type, most often) and its
     // feature chain, asked of the library so its version decides (its features are appended to the device's chain)
     const char *const *xess_ext = NULL;
@@ -917,7 +904,6 @@ static void create_device(void) {
     g_vk.radv = drv.driverID == VK_DRIVER_ID_MESA_RADV;
 #endif
     g_vk.turnip = drv.driverID == VK_DRIVER_ID_MESA_TURNIP;
-    g_vk.nvk = drv.driverID == VK_DRIVER_ID_MESA_NVK;
     g_vk.amd_proprietary = drv.driverID == VK_DRIVER_ID_AMD_PROPRIETARY;
     g_vk.moltenvk = drv.driverID == VK_DRIVER_ID_MOLTENVK;
     // Intel's Windows driver (integrated GPUs, and Arc per Intel's KB 000103625) faults in vkGetPipelineCacheData
@@ -978,7 +964,7 @@ static void create_device(void) {
     // size is undefined, and on RADV with graphics pipeline libraries the GPU hung within the first frames (Steam Deck).
     // With it the size is 1.0, as on the Switch.
     bool m5 = false;
-    if (has_ext(ep, ne, VK_KHR_MAINTENANCE_5_EXTENSION_NAME) && !g_vk.render_passes && !(win_legacy && !getenv("SAVAGEWIND_VK_M5"))) {
+    if (has_ext(ep, ne, VK_KHR_MAINTENANCE_5_EXTENSION_NAME) && !(win_legacy && !getenv("SAVAGEWIND_VK_M5"))) {
         VkPhysicalDeviceMaintenance5FeaturesKHR m5_have = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MAINTENANCE_5_FEATURES_KHR};
         VkPhysicalDeviceFeatures2 f2 = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &m5_have};
         vkGetPhysicalDeviceFeatures2(g_vk.phys, &f2);
@@ -1005,7 +991,7 @@ static void create_device(void) {
     // Vega (Renoir, Raven) draws the loops right: with the pipeline libraries off (below) the picture was correct at 45 to
     // 60 fps with the loops on and 8 to 12 fps with the copies (#291).
     bool gcn_off = ((radv_gcn() && !radv_vega()) || win_legacy || intel_gpu) && !getenv("SAVAGEWIND_VK_FEEDBACK_LOOP");
-    bool fbl = !getenv("SAVAGEWIND_VK_NO_FEEDBACK_LOOP") && !gcn_off && !g_vk.render_passes &&
+    bool fbl = !getenv("SAVAGEWIND_VK_NO_FEEDBACK_LOOP") && !gcn_off &&
                has_ext(ep, ne, VK_EXT_ATTACHMENT_FEEDBACK_LOOP_LAYOUT_EXTENSION_NAME) &&
                has_ext(ep, ne, VK_KHR_DYNAMIC_RENDERING_LOCAL_READ_EXTENSION_NAME);
 #ifdef VK_KHR_unified_image_layouts
@@ -1092,7 +1078,6 @@ static void create_device(void) {
     uil = uil && uil_have.unifiedImageLayouts;
 #endif
     g_vk.feedback_layout = g_vk.feedback_loop && !uil;
-    g_vk.feedback_general = g_vk.render_passes && g_vk.props.vendorID == 0x10DE && !getenv("SAVAGEWIND_VK_NO_FEEDBACK_LOOP");
     if (g_vk.feedback_loop) {
         ext[n_ext++] = VK_EXT_ATTACHMENT_FEEDBACK_LOOP_LAYOUT_EXTENSION_NAME;
         ext[n_ext++] = VK_KHR_DYNAMIC_RENDERING_LOCAL_READ_EXTENSION_NAME;
@@ -1101,7 +1086,6 @@ static void create_device(void) {
 #endif
     }
     LOG("[vk] attachment feedback loops %s\n", gcn_off ? win_legacy ? "off (target copies)" : intel_gpu ? "off on Intel GPUs (target copies)" : "off on this GCN chip (target copies)"
-                                               : g_vk.feedback_general ? "on (general layout, render passes)"
                                                : !g_vk.feedback_loop ? "off (target copies)"
                                                : g_vk.feedback_layout ? "on (feedback loop layout)" : "on");
     // What the driver has of the features asked for below: only those are asked for (a driver refuses the device for
@@ -1123,7 +1107,7 @@ static void create_device(void) {
     VkPhysicalDeviceDynamicRenderingFeaturesKHR dr12 = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_FEATURES_KHR,
                                                         .pNext = f13_have.pNext};
     VkPhysicalDeviceSynchronization2FeaturesKHR s212 = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SYNCHRONIZATION_2_FEATURES_KHR,
-                                                        .pNext = g_vk.render_passes ? f13_have.pNext : &dr12};
+                                                        .pNext = &dr12};
     VkPhysicalDeviceExtendedDynamicState2FeaturesEXT eds212 = {
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTENDED_DYNAMIC_STATE_2_FEATURES_EXT, .pNext = &s212};
     VkPhysicalDeviceMaintenance4FeaturesKHR m412 = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MAINTENANCE_4_FEATURES_KHR};
@@ -1141,8 +1125,6 @@ static void create_device(void) {
     }
     vkGetPhysicalDeviceFeatures2(g_vk.phys, &have2);
     if (g_vk.api12) {
-        if (g_vk.render_passes) dr12.dynamicRendering = VK_TRUE;
-        else ext[n_ext++] = VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME;
         if (!dr12.dynamicRendering || !s212.synchronization2 || !eds212.extendedDynamicState2)
             FATAL("the Vulkan 1.2 driver names dynamic rendering, synchronization2 and extended dynamic state 2 but has "
                   "one of them off (%d %d %d)\n", dr12.dynamicRendering, s212.synchronization2, eds212.extendedDynamicState2);
@@ -1218,7 +1200,7 @@ static void create_device(void) {
                                             .uniformAndStorageBuffer16BitAccess = g_vk.fp16, .pNext = &f12};
     if (g_vk.api12) {  // (the extensions' structures, holding what the driver has, in place of f13; f13's own chain after)
         void *h12 = &eds212;
-        *(g_vk.render_passes ? &s212.pNext : &dr12.pNext) = f13.pNext;
+        dr12.pNext = f13.pNext;
         if (m4_ext && m412.maintenance4) m412.pNext = h12, h12 = &m412;
         if (dm_ext && dm12.shaderDemoteToHelperInvocation) dm12.pNext = h12, h12 = &dm12;
         if (tm_ext && tm12.shaderTerminateInvocation) tm12.pNext = h12, h12 = &tm12;
@@ -4879,17 +4861,6 @@ void vk_dummy_depth(VkCommandBuffer cb, VkRenderingInfo *ri, VkRenderingAttachme
 
 VkResult vk_create_graphics_pipelines(VkPipelineCache cache, uint32_t n, const VkGraphicsPipelineCreateInfo *ci, VkPipeline *out) {
     if (g_vk.dummy_depth) for (uint32_t i = 0; i < n; i++) dummy_depth_pipeline(&ci[i]);
-    VkGraphicsPipelineCreateInfo with_pass;
-    if (g_vk.render_passes) {
-        if (n != 1) FATAL("[vk] render passes: %u pipelines at once\n", n);
-        with_pass = *ci;
-        const VkBaseInStructure *s = ci->pNext;
-        while (s && s->sType != VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO) s = s->pNext;
-        if (!s) FATAL("[vk] render passes: a pipeline without its formats\n");
-        with_pass.renderPass = rp_for_pipeline((const VkPipelineRenderingCreateInfo *)s, ci->pMultisampleState->rasterizationSamples);
-        if (s == ci->pNext) with_pass.pNext = s->pNext;
-        ci = &with_pass;
-    }
     vk_pipelines_enter();
     if (g_vk.pipeline_limit) pipe_create_enter();
     VkResult r = vkCreateGraphicsPipelines(g_vk.dev, cache, n, ci, NULL, out);
