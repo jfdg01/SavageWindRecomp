@@ -7,6 +7,7 @@
 #include <unistd.h>
 
 #include "codemods.h"
+#include "framepace.h"
 #include "benchopt.h"
 #include "hle.h"
 #include "kernel.h"
@@ -1371,6 +1372,7 @@ static void svc_impl(Cpu *c, uint32_t imm, uint64_t pc) {
             LOG("[kernel] SetThreadCoreMask %x: ideal %d mask %llx (prio %d)\n", ((KThread *)o)->handle, ideal,
                 (unsigned long long)mask, ((KThread *)o)->prio);
         if (core < 0 && mask && !(mask & (mask - 1))) core = __builtin_ctzll(mask);  // pinned to one core
+        if (core == 2 && OPT_VAL(LOAD_FAST) >= 2 && g_loading_black) core = 3;
         if (core >= 0) core_move((KThread *)o, core);
         x[0] = R_OK;
         break;

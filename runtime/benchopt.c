@@ -19,7 +19,7 @@
 #else
 #define WINDOW_POLL_DEFAULT 4
 #endif
-#define OPT_DEFAULT_GAME(id) (OPT_##id == OPT_WINDOW_POLL ? WINDOW_POLL_DEFAULT : 1)
+#define OPT_DEFAULT_GAME(id) (OPT_##id == OPT_WINDOW_POLL ? WINDOW_POLL_DEFAULT : OPT_##id == OPT_LOAD_FAST ? 3 : 1)
 #define X(id, name, text) [OPT_##id] = OPT_DEFAULT(id),
 int g_opt[OPT_COUNT] = {BENCHOPT_LIST(X)};
 static const int opt_default[OPT_COUNT] = {BENCHOPT_LIST(X)};

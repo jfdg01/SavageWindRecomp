@@ -49,6 +49,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../benchopt.h"
+#include "../coop_split.h"
 #include "../game_place.h"
 #include "../game_sites.h"
 #include "../hle.h"
@@ -267,6 +269,12 @@ static _Atomic bool g_cap30;
 bool framepace_cap30(void) { return g_cap30; }
 bool framepace_cap30_toggle(void) { return g_cap30 = !g_cap30; }
 
+static bool split_screen(void) {
+    static int guest = -1;
+    if (guest < 0) guest = getenv("SAVAGEWIND_COOP_SPLIT_CHILD") != NULL;
+    return guest || coop_split_count() > 0;
+}
+
 int framepace_target(void) {
     static int forced = -2, movie = -2, menu = -2, event = -2;
     if (forced == -2) forced = env_int("SAVAGEWIND_FPS", -1);
@@ -284,6 +292,11 @@ int framepace_target(void) {
     if (event > 0 && (fps == 0 || fps > event) && in_event()) fps = event;
     if (in_event() && event_at_30() && (fps == 0 || fps > 30)) fps = 30;
     if (g_cap30 && (fps == 0 || fps > 30)) fps = 30;
+    if (OPT_VAL(LOAD_FAST) >= 1 && framepace_loading_black()) {
+        extern bool renderer_gpu_integrated(void);
+        fps = OPT_VAL(BLACK_FPS);
+        if (fps == 1) fps = renderer_gpu_integrated() || split_screen() ? 120 : 0;
+    }
     return fps;
 }
 
@@ -397,8 +410,31 @@ static float menu_speed_mult(void) {
     return speed / 100.0f;
 }
 
+#define LOAD_FADE_RATE (1000.0f / 200)
+static bool g_load_reveal;
+bool g_loading_black;
+
+uint64_t rt_load_sleep(uint64_t ticks) { return OPT_VAL(LOAD_FAST) >= 1 && ticks > 19200 ? 19200 : ticks; }
+
+RT_ON_RESET(load_reveal_reset) { g_load_reveal = g_loading_black = false; }
+
+static void load_fades(void) {
+    uint64_t black = screen_at(0x4e);
+    int state = black ? VF(uint8_t, black, 0xfe) : 0;
+    g_loading_black = framepace_loading_black();
+    if (framepace_loading_ui()) g_load_reveal = true;
+    else if (!state) g_load_reveal = false;
+    if (state != 3) return;
+    bool quick = !strcmp(event_name(), "Demo025_0");
+    if (!quick && !(OPT_VAL(LOAD_FAST) >= 3 && g_load_reveal)) return;
+    uint64_t layout = VF(uint64_t, black, 0x30);
+    uint64_t fade = layout ? VF(uint64_t, layout, 0x68) : 0;
+    if (fade && VF(float, fade, 0x50)) VF(float, fade, 0x50) = quick ? 1e6f : LOAD_FADE_RATE;
+}
+
 void framepace_presented(uint64_t t, bool on_grid) {
     load_watch(t);
+    load_fades();
     if (!framepace_on()) return;
     static uint64_t prev;
     static double smooth;

@@ -319,6 +319,18 @@ SITES = [
     Site('snd_fade_frames', 'code', '1e201900 1e3c1001 1e2c1002 91004260 1e202008 1e21ac41 1e212800 1e380001', 0),
     # an emitter's constants for its shaders (tools/patches.py _fx_shader_step): stp s0, s4, [x8, #0x2c]
     Site('fx_shader_step', 'code', '52a7f00a bd402425 1e230c21 b900290a 2d059100 9101810a 1e210840 5e21d8a5', 4),
+    Site('travel_black', 'code', '7101393f 52804e09 9a9f8129 f8696900 94000000/fc000000 37000000/fff8001f '
+         '94000000/fc000000 36000000/fff8001f', 3),
+    Site('water_colours_small', 'code', 'd10243ff a9047bfd f9002bf9 a9065ff8 a90757f6 a9084ff4 910103fd b9464008', 0),
+    Site('water_colours_float', 'code', 'd10283ff a9047bfd a9056ffc a90667fa a9075ff8 a90857f6 a9094ff4 910103fd '
+         'f9400008 aa0103f4 528002e1', 0),
+    Site('travel_sound_wait', 'code', '37100008/fff8001f 90000008/9f00001f f9400108/ffc003ff f9400108 '
+         'b4000008/ff00001f 911a1108 885f7d09 12037929', 0),
+    Site('load_poll_sleep', 'code', 'f9400320 b9468408 37480008/fff8001f aa1303e1 2a1f03e2 94000000/fc000000 '
+         '37000000/fff8001f aa1603e0 94000000/fc000000 17000000/fc000000', 7),
+    Site('load_step_sleep', 'code', 'aa1303e1 aa1303e2 52800043 52a00804 94000000/fc000000 f9400320 94000000/fc000000 '
+         'aa1403e0 94000000/fc000000 f9400320 b941f808 71002d1f 5400000b/ff00001f', 7),
+    Site('load_prep_sleep', 'code', 'f9400108 8b081508 9b497d08 9347fd09 8b48fd20 a8c37bfd 14000000/fc000000', 4),
     Site('gui_speed', 'code', 'bd0b2100 94000000/fc000000 f9400260 94000000/fc000000 52800020 94000000/fc000000 '
          'a9414ff4 a8c27bfd', 0),
     # MainShortCut's HoldShortCutBg: repair P_Capture_00's alpha after a fractional opening frame (#173).
@@ -991,6 +1003,8 @@ OPTIONAL_GROUPS = [
     ('quick_menu_capture_alpha',),
     ('cjk_font_size', 'cjk_font_bin', 'cjk_font_quad', 'cjk_font_evict_width', 'cjk_font_evict_prev', 'cjk_font_evict_tail'),
     ('kf_angle',),
+    ('water_colours_small', 'water_colours_float'),
+    ('load_poll_sleep', 'load_step_sleep', 'load_prep_sleep'),
     ('demo_move_arrive',),
     ('rail_point_radius',),
     ('fx_shader_step',),
@@ -1294,6 +1308,13 @@ KNOWN = {
         'snd_frame_floor': 0x7001551004,
         'snd_fade_frames': 0x7001334c64,
         'fx_shader_step': 0x7000050b88,
+        'travel_black': 0x7000c3fe6c,
+        'travel_sound_wait': 0x7000c3fe90,
+        'load_poll_sleep': 0x7001282774,
+        'load_step_sleep': 0x7001282854,
+        'load_prep_sleep': 0x700146e75c,
+        'water_colours_small': 0x700147d2b4,
+        'water_colours_float': 0x700147d590,
         'persp_matrix': 0x7000eb4a50,
         'persp_matrix_offset': 0x7000eb4a58,
         'persp_unproject_y': 0x7000eb4b28,
